@@ -1,0 +1,133 @@
+name: Companion Unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-unsigned-ipa:
+    name: Build unsigned FujiMod.ipa (macOS 15 / ARM64)
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Xcode diagnostics
+        run: |
+          xcode-select -p
+          xcodebuild -version
+
+      - name: Install mise
+        uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5.2.10
+        with:
+          version: 2026.9.15
+          install: false
+
+      - name: Install Rust and Companion build tools
+        run: |
+          set -euo pipefail
+          mise trust --all
+          mise install rust
+          (cd apps/companion && mise install --locked resvg "github:yonaskolb/XcodeGen")
+          mise exec -- rustup target add aarch64-apple-ios
+          mkdir -p "$HOME/.local/bin"
+          if [ ! -x "$HOME/.local/bin/mise" ]; then
+            ln -sf "$(command -v mise)" "$HOME/.local/bin/mise"
+          fi
+          echo "$HOME/.local/share/mise/shims:$HOME/.local/bin:$(dirname "$(command -v mise)")" >> "$GITHUB_PATH"
+
+      - name: Generate Swift bindings and Xcode project
+        run: ./apps/companion/apple/generate.sh
+
+      - name: Archive unsigned FujiMod.app
+        run: |
+          set -euo pipefail
+          cd apps/companion/apple
+          xcodebuild \
+            -project Companion.xcodeproj \
+            -scheme Companion \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$PWD/build/Companion.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            archive
+
+      - name: Package FujiMod-unsigned.ipa
+        run: |
+          set -euo pipefail
+          cd apps/companion/apple
+          rm -rf "$PWD/build/ipa"
+          mkdir -p "$PWD/build/ipa/Payload"
+          cp -R "$PWD/build/Companion.xcarchive/Products/Applications/FujiMod.app" "$PWD/build/ipa/Payload/FujiMod.app"
+          (cd "$PWD/build/ipa" && zip -qry "$GITHUB_WORKSPACE/FujiMod-unsigned.ipa" Payload)
+
+      - name: Verify IPA contents and absence of Multicast entitlement
+        run: |
+          set -euo pipefail
+          ipa="$GITHUB_WORKSPACE/FujiMod-unsigned.ipa"
+          test -s "$ipa"
+          ls -lh "$ipa"
+
+          verify_dir=$(mktemp -d)
+          trap 'rm -rf "$verify_dir"' EXIT
+          unzip -q "$ipa" -d "$verify_dir"
+
+          app="$verify_dir/Payload/FujiMod.app"
+          bin="$app/FujiMod"
+          plist="$app/Info.plist"
+
+          test -d "$app"
+          test -f "$bin"
+          test -f "$plist"
+
+          plutil -lint "$plist"
+
+          file_out=$(file "$bin")
+          echo "Binary file info: $file_out"
+          echo "$file_out" | grep -q "Mach-O"
+          lipo_out=$(lipo -archs "$bin")
+          echo "Binary architectures: $lipo_out"
+          echo "$lipo_out" | grep -qw "arm64"
+
+          set +e
+          cs_out=$(codesign -d --entitlements - "$app" 2>&1)
+          cs_status=$?
+          set -e
+          echo "codesign exit=$cs_status output:"
+          echo "$cs_out"
+          if [ "$cs_status" -eq 0 ]; then
+            echo "::error::Expected unsigned app bundle (non-zero codesign exit), but codesign succeeded"
+            exit 1
+          fi
+          if echo "$cs_out" | grep -qi "com.apple.developer.networking.multicast"; then
+            echo "::error::Unexpected multicast entitlement in codesign output"
+            exit 1
+          fi
+
+          xcent_hits=$(find "$app" "$GITHUB_WORKSPACE/apps/companion/apple/build/Companion.xcarchive" -name '*.xcent' -o -name '*entitlements*' 2>/dev/null || true)
+          if [ -n "$xcent_hits" ]; then
+            echo "::error::Unexpected entitlements/xcent files found: $xcent_hits"
+            exit 1
+          fi
+          if grep -rq "com.apple.developer.networking.multicast" "$app"; then
+            echo "::error::Found com.apple.developer.networking.multicast inside FujiMod.app"
+            exit 1
+          fi
+          echo "Verification passed: unsigned ARM64 FujiMod.app without Multicast entitlement."
+
+      - name: Upload FujiMod-unsigned.ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: FujiMod-unsigned.ipa
+          path: FujiMod-unsigned.ipa
+          if-no-files-found: error
