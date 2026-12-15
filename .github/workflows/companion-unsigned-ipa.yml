@@ -45,7 +45,11 @@ jobs:
           set -euo pipefail
           mise trust --all
           mise install rust
-          (cd apps/companion && mise install --locked resvg "github:yonaskolb/XcodeGen")
+          if [ "$(uname -m)" = "arm64" ]; then
+            (cd apps/companion && mise install --locked resvg "github:yonaskolb/XcodeGen")
+          else
+            (cd apps/companion && mise install resvg "github:yonaskolb/XcodeGen")
+          fi
           mise exec -- rustup target add aarch64-apple-ios
           mkdir -p "$HOME/.local/bin"
           if [ ! -x "$HOME/.local/bin/mise" ]; then
