@@ -149,11 +149,15 @@ struct Gallery: View {
     if let transfer = camera.transfer {
       let row = ImportProgressRow(camera: camera, transfer: transfer)
         .padding(.horizontal, 16).padding(.vertical, 6).frame(maxWidth: 560)
-      if #available(iOS 26, macOS 26, *) {
-        row.glassEffect(.regular, in: .rect(cornerRadius: 28))
-      } else {
+      #if compiler(>=6.2)
+        if #available(iOS 26, macOS 26, *) {
+          row.glassEffect(.regular, in: .rect(cornerRadius: 28))
+        } else {
+          row.background(.regularMaterial, in: .rect(cornerRadius: 24))
+        }
+      #else
         row.background(.regularMaterial, in: .rect(cornerRadius: 24))
-      }
+      #endif
     } else if camera.selecting {
       ViewThatFits(in: .horizontal) {
         HStack(spacing: 12) {
@@ -168,30 +172,42 @@ struct Gallery: View {
       }.controlSize(.large).frame(maxWidth: 560)
     } else {
       Group {
-        if #available(iOS 26, macOS 26, *) {
-          download.buttonStyle(.glass)
-        } else {
+        #if compiler(>=6.2)
+          if #available(iOS 26, macOS 26, *) {
+            download.buttonStyle(.glass)
+          } else {
+            download.buttonStyle(.bordered)
+          }
+        #else
           download.buttonStyle(.bordered)
-        }
+        #endif
       }.controlSize(.large)
     }
   }
 
   @ViewBuilder private var selectAll: some View {
     let button = Button("Select All") { send(.selectVisible) }
-    if #available(iOS 26, macOS 26, *) {
-      button.buttonStyle(.glass)
-    } else {
+    #if compiler(>=6.2)
+      if #available(iOS 26, macOS 26, *) {
+        button.buttonStyle(.glass)
+      } else {
+        button.buttonStyle(.bordered)
+      }
+    #else
       button.buttonStyle(.bordered)
-    }
+    #endif
   }
 
   @ViewBuilder private var importSelection: some View {
-    if #available(iOS 26, macOS 26, *) {
-      download.buttonStyle(.glassProminent)
-    } else {
+    #if compiler(>=6.2)
+      if #available(iOS 26, macOS 26, *) {
+        download.buttonStyle(.glassProminent)
+      } else {
+        download.buttonStyle(.borderedProminent)
+      }
+    #else
       download.buttonStyle(.borderedProminent)
-    }
+    #endif
   }
 
   var body: some View {

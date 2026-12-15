@@ -2,6 +2,16 @@ name: Companion Unsigned IPA
 
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: "macOS runner label (use macos-15-intel if arm64 capacity is unavailable)"
+        required: false
+        default: macos-15
+        type: choice
+        options:
+          - macos-15
+          - macos-15-intel
+          - macos-14
   push:
     branches:
       - main
@@ -13,7 +23,7 @@ permissions:
 jobs:
   build-unsigned-ipa:
     name: Build unsigned FujiMod.ipa (macOS 15 / ARM64)
-    runs-on: macos-15
+    runs-on: ${{ inputs.runner || 'macos-15' }}
     timeout-minutes: 45
     steps:
       - name: Checkout repository
@@ -58,6 +68,7 @@ jobs:
             -archivePath "$PWD/build/Companion.xcarchive" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO \
             CODE_SIGN_IDENTITY="" \
             DEVELOPMENT_TEAM="" \
             archive
