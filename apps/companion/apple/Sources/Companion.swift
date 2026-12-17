@@ -93,15 +93,80 @@ private struct CameraHome: View {
 
   @ViewBuilder private func controls(_ v: ConnectionScreen) -> some View {
     Section {
-      VStack(alignment: .leading, spacing: 8) {
-        if let image = v.illustration {
-          Image(image).resizable().scaledToFit().frame(maxHeight: 160)
-        }
+      VStack(spacing: 8) {
+        if let image = v.illustration { CameraIllustration(name: image) }
         Text(v.displayName).font(.title2.bold())
         Text(v.status).foregroundStyle(.secondary)
-        if v.progress > 0 && v.progress < 1 { ProgressView(value: v.progress) }
-      }.padding(.vertical, 8)
-      if let issue = v.issue { Text(issue).foregroundStyle(.orange) }
+        if v.queueLabel == nil && v.photoLabel == nil && v.progress > 0 && v.progress < 1 {
+          ProgressView(value: v.progress)
+        }
+        if let issue = v.issue {
+          Text(issue).foregroundStyle(.orange).multilineTextAlignment(.center)
+        }
+      }.frame(maxWidth: .infinity).padding(.vertical, 8).listRowBackground(Color.clear)
+    }
+    if v.queueLabel != nil || v.photoLabel != nil || v.lastContact != nil {
+      Section {
+        if v.queueLabel != nil || v.photoLabel != nil {
+          VStack(alignment: .leading, spacing: 14) {
+            if let queueLabel = v.queueLabel {
+              VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                  Text("Queue")
+                  Spacer()
+                  Text(queueLabel).foregroundStyle(.secondary).monospacedDigit()
+                }
+                TransferBar(value: v.queueProgress, tint: .green)
+              }
+            }
+            if let photoLabel = v.photoLabel {
+              VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                  Text("Current Photo")
+                  Spacer()
+                  Text(photoLabel).foregroundStyle(.secondary).monospacedDigit()
+                }
+                TransferBar(value: v.photoProgress, tint: .blue)
+                if v.etaLabel != nil || v.speedLabel != nil {
+                  HStack {
+                    Text(v.etaLabel ?? "")
+                    Spacer()
+                    Text(v.speedLabel ?? "")
+                  }.font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                }
+              }
+            }
+          }.padding(.vertical, 4)
+        }
+        if let lastContact = v.lastContact {
+          HStack {
+            Text("Last Contact")
+            Spacer()
+            Text(lastContact).foregroundStyle(.secondary).monospacedDigit()
+          }
+        }
+      }
+    }
+    if v.lastTcp != nil || !v.connectionEvents.isEmpty {
+      Section {
+        NavigationLink {
+          ConnectionHistoryView(events: v.connectionEvents, lastTcp: v.lastTcp)
+        } label: {
+          VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+              Image(systemName: "waveform.path.ecg").foregroundStyle(.blue)
+              Text("Connection History").font(.headline)
+            }
+            if let latest = v.connectionEvents.first {
+              Text(latest.detail.isEmpty ? latest.title : "\(latest.title) · \(latest.detail)")
+                .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+            }
+            if let lastTcp = v.lastTcp {
+              Text(lastTcp).font(.caption).foregroundStyle(.tertiary).monospacedDigit()
+            }
+          }.padding(.vertical, 2)
+        }
+      }
     }
     Section(v.paired ? "FujiMod · Wi-Fi" : "PC AUTO SAVE") {
       Button(v.primary) { session.connect(v.action) }.disabled(!v.enabled)
@@ -138,6 +203,70 @@ private struct CameraHome: View {
   }
 }
 
+private struct CameraIllustration: View {
+  let name: String
+  var body: some View {
+    if let url = Bundle.main.url(forResource: name, withExtension: "png"),
+      let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+      let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil)
+    {
+      Image(decorative: cgImage, scale: 1).resizable().scaledToFit().frame(maxHeight: 160)
+        .accessibilityHidden(true)
+    } else {
+      Image(name).resizable().scaledToFit().frame(maxHeight: 160)
+        .accessibilityHidden(true)
+    }
+  }
+}
+
+private struct TransferBar: View {
+  let value: Double
+  let tint: Color
+  var body: some View {
+    let clamped = min(max(value, 0), 1)
+    GeometryReader { geo in
+      ZStack(alignment: .leading) {
+        Capsule().fill(Color.white.opacity(0.18))
+        Capsule().fill(tint).frame(width: geo.size.width * clamped)
+      }
+    }.frame(height: 4)
+  }
+}
+
+private struct ConnectionHistoryView: View {
+  let events: [ConnectionEvent]
+  let lastTcp: String?
+  var body: some View {
+    List {
+      if let lastTcp {
+        Section {
+          Text(lastTcp).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+        }
+      }
+      if events.isEmpty {
+        ContentUnavailableView(
+          "No Connection Events", systemImage: "waveform.path.ecg",
+          description: Text("Events appear here once the camera connects."))
+      } else {
+        Section {
+          ForEach(events, id: \.id) { event in
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+              VStack(alignment: .leading, spacing: 2) {
+                Text(event.title).font(.subheadline.weight(.medium))
+                if !event.detail.isEmpty {
+                  Text(event.detail).font(.footnote).foregroundStyle(.secondary)
+                }
+              }
+              Spacer(minLength: 8)
+              Text(event.ago).font(.caption).foregroundStyle(.tertiary).monospacedDigit()
+            }
+          }
+        }
+      }
+    }.scrollContentBackground(.hidden).background(.black).navigationTitle("Connection History")
+  }
+}
+
 private struct PairCamera: View {
   @EnvironmentObject var session: Session
   @ObservedObject var entry: PairingEntry
@@ -153,6 +282,7 @@ private struct PairCamera: View {
       }
       if let issue = session.view.connection.issue { Text(issue).foregroundStyle(.orange) }
     }.formStyle(.grouped).navigationTitle("Pair Camera")
+      .onAppear { entry.restoreHotspot() }
   }
 }
 

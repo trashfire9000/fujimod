@@ -3,6 +3,7 @@ use crate::{Phase, Transfers, View, browse::GalleryAction};
 use crux_core::capability::Operation;
 use facet::Facet;
 use serde::{Deserialize, Serialize};
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Debug, Serialize, Deserialize, Facet)]
 pub struct Launch {
@@ -114,6 +115,13 @@ pub struct Recovery {
     filename: String,
 }
 #[derive(Serialize, Facet)]
+pub struct ConnectionEvent {
+    id: u64,
+    title: String,
+    detail: String,
+    ago: String,
+}
+#[derive(Serialize, Facet)]
 pub struct CameraControl {
     title: String,
     event: Connect,
@@ -126,6 +134,16 @@ pub struct ConnectionScreen {
     pairing: bool,
     code: bool,
     progress: f64,
+    queue_label: Option<String>,
+    queue_progress: f64,
+    photo_label: Option<String>,
+    photo_progress: f64,
+    speed_label: Option<String>,
+    eta_label: Option<String>,
+    current_filename: Option<String>,
+    last_contact: Option<String>,
+    last_tcp: Option<String>,
+    connection_events: Vec<ConnectionEvent>,
     primary: String,
     action: Connect,
     enabled: bool,
@@ -165,6 +183,17 @@ pub struct Connection {
 impl Connection {
     pub fn camera(&self) -> Option<String> {
         self.paired.clone().or_else(|| self.stock.clone())
+    }
+    pub fn ticking(&self, service: &Transfers, on_camera_tab: bool) -> bool {
+        if self.run == Run::Running
+            && matches!(self.status.phase, Phase::Connecting | Phase::Importing)
+        {
+            return true;
+        }
+        on_camera_tab
+            && service
+                .telemetry()
+                .has_recent_contact(Instant::now(), Duration::from_secs(3600))
     }
     fn idle(&self) -> bool {
         self.run == Run::Idle && !self.pairing
@@ -408,7 +437,7 @@ impl Connection {
             .find_map(|r| r.model.clone());
         let illustration = model
             .clone()
-            .filter(|name| matches!(name.as_str(), "X70" | "X100T"));
+            .filter(|name| matches!(name.as_str(), "X70" | "X100T" | "X100F"));
         let display_name = model.unwrap_or_else(|| {
             if self.paired.is_some() {
                 "FujiMod".into()
@@ -437,6 +466,66 @@ impl Connection {
                 });
             }
         }
+        let now = Instant::now();
+        let telemetry = service.telemetry();
+        let transferring = self.run == Run::Running
+            && matches!(self.status.phase, Phase::Connecting | Phase::Importing);
+        let completed_batch = self.run == Run::Running && self.status.phase == Phase::Complete;
+        let mut queue_label = None;
+        let mut queue_progress = 0.0;
+        let mut photo_label = None;
+        let mut photo_progress = 0.0;
+        let mut speed_label = None;
+        let mut eta_label = None;
+        let mut current_filename = None;
+        if (transferring || completed_batch) && telemetry.queue_total > 0 {
+            let total = telemetry.queue_total.max(telemetry.queue_saved);
+            let left = total.saturating_sub(telemetry.queue_saved);
+            queue_label = Some(format!(
+                "{} of {} saved · {} left",
+                telemetry.queue_saved, total, left
+            ));
+            if completed_batch {
+                queue_progress = 1.0;
+            } else {
+                photo_progress = if telemetry.photo_size > 0 {
+                    (f64::from(telemetry.photo_bytes) / f64::from(telemetry.photo_size))
+                        .clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                queue_progress = ((f64::from(telemetry.queue_saved) + photo_progress)
+                    / f64::from(total.max(1)))
+                .clamp(0.0, 1.0);
+                if telemetry.photo_size > 0 && self.status.phase == Phase::Importing {
+                    let pct = (photo_progress * 100.0).round() as u32;
+                    photo_label = Some(format!("{pct}%"));
+                    current_filename = telemetry.photo_filename.clone();
+                    if let Some(bps) = telemetry.ema_bps.filter(|v| v.is_finite() && *v > 1.0) {
+                        speed_label = Some(format_speed(bps));
+                        eta_label = Some(format_eta(
+                            telemetry.photo_size.saturating_sub(telemetry.photo_bytes),
+                            bps,
+                        ));
+                    }
+                }
+            }
+        }
+        let last_contact = telemetry.last_contact.map(|at| format_ago(now, at));
+        let last_tcp = telemetry
+            .last_tcp
+            .map(|at| format!("Last TCP connection · {}", format_ago(now, at)));
+        let connection_events = telemetry
+            .events
+            .iter()
+            .rev()
+            .map(|entry| ConnectionEvent {
+                id: entry.id,
+                title: entry.title.clone(),
+                detail: entry.detail.clone(),
+                ago: format_ago(now, entry.at),
+            })
+            .collect();
         ConnectionScreen {
             setup,
             display_name,
@@ -456,6 +545,16 @@ impl Connection {
                 .or_else(|| (!s.error.is_empty()).then(|| s.error.clone())),
             tracking: self.location,
             progress: if active { s.fraction } else { 0. },
+            queue_label,
+            queue_progress,
+            photo_label,
+            photo_progress,
+            speed_label,
+            eta_label,
+            current_filename,
+            last_contact,
+            last_tcp,
+            connection_events,
             choose: s.choose,
             can_choose: self.run == Run::Running
                 && self.paired.is_none()
@@ -489,5 +588,123 @@ impl Connection {
                 })
                 .collect(),
         }
+    }
+}
+
+fn format_ago(now: Instant, then: Instant) -> String {
+    let secs = now.saturating_duration_since(then).as_secs();
+    if secs < 5 {
+        "Just now".into()
+    } else if secs < 60 {
+        format!("{secs} sec. ago")
+    } else if secs < 3600 {
+        format!("{} min. ago", secs / 60)
+    } else {
+        format!("{} hr. ago", secs / 3600)
+    }
+}
+
+fn format_speed(bps: f64) -> String {
+    let kbps = (bps / 1024.0).round() as u64;
+    if kbps >= 1024 {
+        format!("{:.1} MB/s", bps / (1024.0 * 1024.0))
+    } else {
+        format!("{kbps} KB/s")
+    }
+}
+
+fn format_eta(remaining: u32, bps: f64) -> String {
+    if remaining == 0 {
+        return "Saving…".into();
+    }
+    let secs = (f64::from(remaining) / bps).ceil().max(1.0) as u64;
+    if secs < 60 {
+        format!("{secs} sec remaining")
+    } else {
+        let mins = secs / 60;
+        let rem = secs % 60;
+        if rem == 0 {
+            format!("{mins} min remaining")
+        } else {
+            format!("{mins} min {rem} sec remaining")
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::transfer::Event as TransferEvent;
+    use fujimod_fuji_wireless::import::Progress;
+
+    #[test]
+    fn telemetry_formatters_match_expected_labels() {
+        let now = Instant::now();
+        assert_eq!(format_ago(now, now), "Just now");
+        assert_eq!(format_ago(now + Duration::from_secs(23), now), "23 sec. ago");
+        assert_eq!(format_ago(now + Duration::from_secs(125), now), "2 min. ago");
+        assert_eq!(format_ago(now + Duration::from_secs(7200), now), "2 hr. ago");
+
+        assert_eq!(format_speed(378.0 * 1024.0), "378 KB/s");
+        assert_eq!(format_speed(1.5 * 1024.0 * 1024.0), "1.5 MB/s");
+
+        assert_eq!(format_eta(0, 100_000.0), "Saving…");
+        assert_eq!(format_eta(500_000, 100_000.0), "5 sec remaining");
+        assert_eq!(format_eta(7_500_000, 100_000.0), "1 min 15 sec remaining");
+    }
+
+    #[test]
+    fn view_exposes_queue_progress_and_connection_history() {
+        let service = Transfers::default();
+        let mut conn = Connection::default();
+        let _ = conn.update(
+            Connect::Launch(Launch {
+                camera: None,
+                paired: Some("scope".into()),
+                resume: false,
+            }),
+            &service,
+        );
+        let req = conn.update(Connect::Start, &service).1.unwrap();
+        let _ = conn.grant(req.attempt, true);
+
+        service.observe(TransferEvent::Connecting("scope".into()));
+        service.observe(TransferEvent::Milestone {
+            title: "Authenticated".into(),
+            detail: "Persistent session · 2 queued".into(),
+        });
+        service.observe(TransferEvent::PhotoStart {
+            filename: "DSCF0001.JPG".into(),
+            size: 10_000_000,
+            saved: 0,
+            total: 2,
+        });
+        service.observe(TransferEvent::Milestone {
+            title: "First image bytes".into(),
+            detail: "131072 bytes".into(),
+        });
+        service.observe(TransferEvent::Transfer(Progress {
+            offered: 1,
+            total: 2,
+            saved: 0,
+            bytes: 8_000_000,
+            size: 10_000_000,
+        }));
+        let _ = conn.update(Connect::Refresh, &service);
+        let view = conn.view(&service, None);
+
+        assert_eq!(view.queue_label.as_deref(), Some("0 of 2 saved · 2 left"));
+        assert_eq!(view.photo_label.as_deref(), Some("80%"));
+        assert!((view.photo_progress - 0.8).abs() < 1e-6);
+        assert!((view.queue_progress - 0.4).abs() < 1e-6);
+        assert_eq!(view.last_contact.as_deref(), Some("Just now"));
+        assert!(
+            view.last_tcp
+                .as_deref()
+                .is_some_and(|s| s.starts_with("Last TCP connection ·"))
+        );
+        assert_eq!(view.connection_events[0].title, "First image bytes");
+        assert_eq!(view.connection_events[0].detail, "131072 bytes");
+        assert!(conn.ticking(&service, true));
     }
 }

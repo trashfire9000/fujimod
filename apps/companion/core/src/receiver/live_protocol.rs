@@ -39,13 +39,20 @@ impl Session {
         Ok(())
     }
 
+    pub fn verify_slice(&self, record: u32, data: &[u8], tag: &[u8]) -> Result<()> {
+        if tag.len() != TAG_SIZE {
+            return Err("Invalid transfer record".into());
+        }
+        self.mac(record, data)
+            .verify_truncated_left(tag)
+            .map_err(|_| "Invalid transfer record".into())
+    }
+
     pub fn read(&self, stream: &mut impl Read, record: u32, size: usize) -> Result<Vec<u8>> {
         let mut bytes = vec![0; size + TAG_SIZE];
         stream.read_exact(&mut bytes)?;
         let (data, tag) = bytes.split_at(size);
-        self.mac(record, data)
-            .verify_truncated_left(tag)
-            .map_err(|_| "Invalid transfer record")?;
+        self.verify_slice(record, data, tag)?;
         bytes.truncate(size);
         Ok(bytes)
     }

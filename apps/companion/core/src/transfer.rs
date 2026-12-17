@@ -3,12 +3,16 @@ use crate::{browse, stage::Publication};
 use fujimod_fuji_wireless::{Photo, import::Progress};
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::VecDeque,
     ffi::c_void,
     sync::{
         Mutex,
         atomic::{AtomicBool, Ordering},
     },
+    time::{Duration, Instant},
 };
+
+const MAX_HISTORY_EVENTS: usize = 50;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Delivery {
@@ -60,10 +64,170 @@ pub(crate) enum Event {
     Listen(bool),
     Registered(String),
     Connecting(String),
+    Milestone {
+        title: String,
+        detail: String,
+    },
+    PhotoStart {
+        filename: String,
+        size: u32,
+        saved: u32,
+        total: u32,
+    },
     Browse(browse::Event),
     Transfer(Progress),
     Finished(Progress),
     Failed(String),
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct HistoryEvent {
+    pub(crate) id: u64,
+    pub(crate) title: String,
+    pub(crate) detail: String,
+    pub(crate) at: Instant,
+}
+
+#[derive(Default, Clone, Debug)]
+pub(crate) struct Telemetry {
+    pub(crate) next_event_id: u64,
+    pub(crate) events: VecDeque<HistoryEvent>,
+    pub(crate) last_contact: Option<Instant>,
+    pub(crate) last_tcp: Option<Instant>,
+    pub(crate) active: bool,
+    pub(crate) queue_saved: u32,
+    pub(crate) queue_total: u32,
+    pub(crate) photo_filename: Option<String>,
+    pub(crate) photo_bytes: u32,
+    pub(crate) photo_size: u32,
+    pub(crate) photo_started: Option<Instant>,
+    pub(crate) last_sample_at: Option<Instant>,
+    pub(crate) last_sample_bytes: u32,
+    pub(crate) ema_bps: Option<f64>,
+}
+
+impl Telemetry {
+    fn push(&mut self, at: Instant, title: impl Into<String>, detail: impl Into<String>) {
+        self.next_event_id += 1;
+        if self.events.len() == MAX_HISTORY_EVENTS {
+            self.events.pop_front();
+        }
+        self.events.push_back(HistoryEvent {
+            id: self.next_event_id,
+            title: title.into(),
+            detail: detail.into(),
+            at,
+        });
+    }
+
+    pub(crate) fn has_recent_contact(&self, now: Instant, window: Duration) -> bool {
+        self.last_contact
+            .is_some_and(|at| now.saturating_duration_since(at) < window)
+    }
+
+    fn observe(&mut self, event: &Event, now: Instant) {
+        match event {
+            Event::Listen(_) => {
+                self.active = false;
+            }
+            Event::Registered(_) | Event::Browse(_) => {}
+            Event::Connecting(camera) => {
+                self.last_tcp = Some(now);
+                self.last_contact = Some(now);
+                self.active = true;
+                self.queue_saved = 0;
+                self.queue_total = 0;
+                self.photo_filename = None;
+                self.photo_bytes = 0;
+                self.photo_size = 0;
+                self.photo_started = None;
+                self.last_sample_at = None;
+                self.last_sample_bytes = 0;
+                self.ema_bps = None;
+                self.push(now, "TCP connected", camera.clone());
+            }
+            Event::Milestone { title, detail } => {
+                self.last_contact = Some(now);
+                self.push(now, title.clone(), detail.clone());
+            }
+            Event::PhotoStart {
+                filename,
+                size,
+                saved,
+                total,
+            } => {
+                self.last_contact = Some(now);
+                self.active = true;
+                self.queue_saved = *saved;
+                self.queue_total = *total;
+                self.photo_filename = Some(filename.clone());
+                self.photo_bytes = 0;
+                self.photo_size = *size;
+                self.photo_started = Some(now);
+                self.last_sample_at = Some(now);
+                self.last_sample_bytes = 0;
+                self.ema_bps = None;
+            }
+            Event::Transfer(p) => {
+                self.last_contact = Some(now);
+                self.active = true;
+                let advanced_photo = p.saved > self.queue_saved;
+                self.queue_saved = p.saved;
+                self.queue_total = p.total;
+                if p.size > 0 {
+                    if p.bytes < self.photo_bytes || p.size != self.photo_size {
+                        self.photo_started = Some(now);
+                        self.last_sample_at = Some(now);
+                        self.last_sample_bytes = 0;
+                        self.ema_bps = None;
+                    }
+                    self.photo_bytes = p.bytes;
+                    self.photo_size = p.size;
+                    if !advanced_photo && p.bytes > self.last_sample_bytes {
+                        let dt = self
+                            .last_sample_at
+                            .map(|t| now.saturating_duration_since(t).as_secs_f64())
+                            .unwrap_or(0.0);
+                        if dt >= 0.2 {
+                            let inst = f64::from(p.bytes - self.last_sample_bytes) / dt;
+                            self.ema_bps =
+                                Some(self.ema_bps.map_or(inst, |prev| prev * 0.65 + inst * 0.35));
+                            self.last_sample_at = Some(now);
+                            self.last_sample_bytes = p.bytes;
+                        } else if self.ema_bps.is_none() {
+                            let elapsed = self
+                                .photo_started
+                                .map(|t| now.saturating_duration_since(t).as_secs_f64())
+                                .unwrap_or(0.0);
+                            if elapsed >= 0.2 {
+                                self.ema_bps = Some(f64::from(p.bytes) / elapsed);
+                            }
+                        }
+                    }
+                }
+            }
+            Event::Finished(p) => {
+                self.last_contact = Some(now);
+                self.active = false;
+                self.queue_saved = p.saved;
+                self.queue_total = p.total;
+                self.photo_bytes = self.photo_size;
+                if p.offered > 0 || p.total > 0 {
+                    let detail = if p.total == 0 {
+                        "Already saved".into()
+                    } else {
+                        format!("{} of {} saved", p.saved, p.total.max(p.saved))
+                    };
+                    self.push(now, "Import complete", detail);
+                }
+            }
+            Event::Failed(error) => {
+                self.last_contact = Some(now);
+                self.active = false;
+                self.push(now, "Transfer failed", error.clone());
+            }
+        }
+    }
 }
 
 impl View {
@@ -92,6 +256,13 @@ impl View {
                 model.camera = camera;
                 model.phase = Phase::Connecting;
             }
+            Event::Milestone { .. } => {}
+            Event::PhotoStart { saved, total, .. } => {
+                model.gallery = None;
+                model.phase = Phase::Importing;
+                model.saved = saved;
+                model.total = total;
+            }
             Event::Browse(event) => browse::update(model, event),
             Event::Transfer(p) => {
                 model.gallery = None;
@@ -101,12 +272,10 @@ impl View {
                 let part = if p.size == 0 || p.bytes == p.size {
                     0.0
                 } else {
-                    f64::from(p.bytes) / f64::from(p.size)
+                    (f64::from(p.bytes) / f64::from(p.size)).clamp(0.0, 1.0)
                 };
-                model.fraction = model
-                    .fraction
-                    .max((f64::from(p.saved) + part) / f64::from(p.total.max(1)))
-                    .min(1.0);
+                model.fraction =
+                    ((f64::from(p.saved) + part) / f64::from(p.total.max(1))).clamp(0.0, 1.0);
             }
             Event::Finished(p) => {
                 model.gallery = None;
@@ -141,13 +310,21 @@ pub struct Transfers {
     pub journal: Mutex<()>,
     pub archive: Mutex<Archive>,
     status: Mutex<View>,
+    telemetry: Mutex<Telemetry>,
 }
 impl Transfers {
     pub(crate) fn receiver(&self) -> View {
         self.status.lock().unwrap().clone()
     }
+    pub(crate) fn telemetry(&self) -> Telemetry {
+        self.telemetry.lock().unwrap().clone()
+    }
     pub(crate) fn observe(&self, event: Event) {
-        self.status.lock().unwrap().receive(event)
+        self.telemetry
+            .lock()
+            .unwrap()
+            .observe(&event, Instant::now());
+        self.status.lock().unwrap().receive(event);
     }
 }
 #[derive(Serialize, facet::Facet)]

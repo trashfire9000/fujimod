@@ -32,9 +32,11 @@ targetTemplates:
         inputFiles:
           - '$(SRCROOT)/../../web/src/ui/camera-illustrations/X70.generated.svg'
           - '$(SRCROOT)/../../web/src/ui/camera-illustrations/X100T.generated.svg'
+          - '$(SRCROOT)/../../web/src/ui/camera-illustrations/X100F.generated.svg'
         outputFiles:
           - '$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/X70.png'
           - '$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/X100T.png'
+          - '$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/X100F.png'
         script: |
           set -eu
           export PATH="$HOME/.local/bin:/opt/homebrew/bin:$PATH"
@@ -44,6 +46,7 @@ targetTemplates:
           }
           render_camera "$SCRIPT_INPUT_FILE_0" "$SCRIPT_OUTPUT_FILE_0"
           render_camera "$SCRIPT_INPUT_FILE_1" "$SCRIPT_OUTPUT_FILE_1"
+          render_camera "$SCRIPT_INPUT_FILE_2" "$SCRIPT_OUTPUT_FILE_2"
       - name: Include playback photos in Design Studio
         basedOnDependencyAnalysis: false
         script: |

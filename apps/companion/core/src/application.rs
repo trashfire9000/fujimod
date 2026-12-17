@@ -462,7 +462,8 @@ impl App for Companion {
         let slots = body.map_or(&[][..], |b| b.slots.as_slice());
         Screen {
             preview: body.map(|c| c.album.view(&c.name)),
-            ticking: m.cameras.iter().any(|c| c.album.running()),
+            ticking: m.cameras.iter().any(|c| c.album.running())
+                || (!self.studio && m.connection.ticking(&self.transfers, m.tab == Tab::Camera)),
             destinations: [
                 (Tab::Camera, "Camera", "camera"),
                 (Tab::Record, "Record", "record.circle"),
