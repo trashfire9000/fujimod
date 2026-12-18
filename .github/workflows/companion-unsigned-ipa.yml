@@ -50,14 +50,15 @@ jobs:
         run: |
           set -euo pipefail
           mise trust --all
-          mise install rust "conda:protobuf"
+          mise install rust protoc@36.2
+          echo "PROTOC=$(mise where protoc@36.2)/bin/protoc" >> "$GITHUB_ENV"
           if [ "$(uname -m)" = "arm64" ]; then
             (cd apps/companion && mise install --locked resvg "github:yonaskolb/XcodeGen")
           else
             (cd apps/companion && mise install resvg "github:yonaskolb/XcodeGen")
           fi
           mise exec -- rustup target add aarch64-apple-ios
-          mise exec -- protoc --version
+          "$(mise where protoc@36.2)/bin/protoc" --version
           mkdir -p "$HOME/.local/bin"
           if [ ! -x "$HOME/.local/bin/mise" ]; then
             ln -sf "$(command -v mise)" "$HOME/.local/bin/mise"
