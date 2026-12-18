@@ -194,6 +194,11 @@ pub(super) fn assemble(
         node_named(&mut nodes, "image-input", &selection.body.id)?["model"]["options"]["readback_ticks"] =
             json!(ticks);
     }
+    if let Some(ticks) = preset.and_then(|preset| preset.factory_options.display_frame_ticks) {
+        // The run's display period replaces the body's declared one, as on the X70.
+        node_named(&mut nodes, "display-timing", &selection.body.id)?["model"]["options"]["frame_ticks"] =
+            json!(ticks);
+    }
     if let Some(profile) =
         preset.and_then(|preset| preset.factory_options.audio_input_profile.as_ref())
     {
@@ -438,6 +443,21 @@ fn declare_audio_input(
     profile: &RunAudioInputProfile,
     body: &str,
 ) -> Result<(), String> {
+    // A body whose catalog already declares the duplex channel (the X100T,
+    // with its silent 48 kHz receiver in native_device_inputs) has the input
+    // the run asks for; only a transmit-only body is converted.
+    let kind = |node: &Value, kind: &str| node["model"]["kind"] == kind;
+    if !nodes
+        .iter()
+        .any(|node| kind(node, "serial-audio-transmitter"))
+        && nodes
+            .iter()
+            .filter(|node| kind(node, "serial-audio-duplex"))
+            .count()
+            == 1
+    {
+        return Ok(());
+    }
     let model = &mut node_named(nodes, "serial-audio-transmitter", body)?["model"];
     let transmit = model["options"].clone();
     let sinks: Vec<bool> = model["sinks"]

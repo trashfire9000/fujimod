@@ -4,11 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: "macOS runner label (use macos-15-intel if arm64 capacity is unavailable)"
+        description: "macOS runner label (macos-26 has Xcode 26+/Swift 6.2/Icon Composer support)"
         required: false
-        default: macos-15
+        default: macos-26
         type: choice
         options:
+          - macos-26
           - macos-15
           - macos-15-intel
           - macos-14
@@ -22,8 +23,8 @@ permissions:
 
 jobs:
   build-unsigned-ipa:
-    name: Build unsigned FujiMod.ipa (macOS 15 / ARM64)
-    runs-on: ${{ inputs.runner || 'macos-15' }}
+    name: Build unsigned FujiMod.ipa (${{ inputs.runner || 'macos-26' }})
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 45
     steps:
       - name: Checkout repository
@@ -31,6 +32,11 @@ jobs:
 
       - name: Xcode diagnostics
         run: |
+          ls -d /Applications/Xcode*.app || true
+          latest_xcode=$(ls -d /Applications/Xcode_2*.app 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$latest_xcode" ]; then
+            sudo xcode-select -s "$latest_xcode/Contents/Developer"
+          fi
           xcode-select -p
           xcodebuild -version
 
@@ -44,13 +50,14 @@ jobs:
         run: |
           set -euo pipefail
           mise trust --all
-          mise install rust
+          mise install rust "conda:protobuf"
           if [ "$(uname -m)" = "arm64" ]; then
             (cd apps/companion && mise install --locked resvg "github:yonaskolb/XcodeGen")
           else
             (cd apps/companion && mise install resvg "github:yonaskolb/XcodeGen")
           fi
           mise exec -- rustup target add aarch64-apple-ios
+          mise exec -- protoc --version
           mkdir -p "$HOME/.local/bin"
           if [ ! -x "$HOME/.local/bin/mise" ]; then
             ln -sf "$(command -v mise)" "$HOME/.local/bin/mise"
@@ -137,6 +144,20 @@ jobs:
           if grep -rq "com.apple.developer.networking.multicast" "$app"; then
             echo "::error::Found com.apple.developer.networking.multicast inside FujiMod.app"
             exit 1
+          fi
+          if [ -d "$app/PlugIns/DeliveryWidget.appex" ]; then
+            set +e
+            ext_cs=$(codesign -d --entitlements - "$app/PlugIns/DeliveryWidget.appex" 2>&1)
+            ext_status=$?
+            set -e
+            if [ "$ext_status" -eq 0 ]; then
+              echo "::error::Expected unsigned DeliveryWidget.appex, but codesign succeeded"
+              exit 1
+            fi
+            if echo "$ext_cs" | grep -qi "com.apple.developer.networking.multicast"; then
+              echo "::error::Unexpected multicast entitlement in DeliveryWidget.appex"
+              exit 1
+            fi
           fi
           echo "Verification passed: unsigned ARM64 FujiMod.app without Multicast entitlement."
 

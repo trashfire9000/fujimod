@@ -8,6 +8,20 @@ import XCTest
     add(attachment)
   }
 
+  func testLiveActivityTapDestinations() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-LiveTestPeer", "YES", "-receive", "NO"]
+    app.open(URL(string: "fujimod://camera")!)
+    XCTAssertTrue(app.navigationBars["Camera"].waitForExistence(timeout: 10))
+    capture("ActivityCamera")
+
+    let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+    app.open(URL(string: "fujimod://personal-hotspot")!)
+    XCTAssertTrue(settings.wait(for: .runningForeground, timeout: 10))
+    XCTAssertTrue(settings.navigationBars.firstMatch.waitForExistence(timeout: 10))
+    capture("ActivitySettings")
+  }
+
   func testStudioApplyAndClear() {
     let app = XCUIApplication()
     app.launchArguments = ["-Studio", "success"]
@@ -79,7 +93,7 @@ import XCTest
     app.launchArguments = ["-Studio", "success"]
     app.launch()
     XCTAssertTrue(app.buttons["Set as Current"].firstMatch.waitForExistence(timeout: 10))
-    app.buttons["Camera"].firstMatch.tap()
+    app.tabBars.buttons["Camera"].firstMatch.tap()
     let transfer = app.buttons["transfer"].firstMatch
     XCTAssertTrue(transfer.waitForExistence(timeout: 5))
     XCTAssertEqual(transfer.label, "Pause import")
@@ -97,6 +111,8 @@ import XCTest
     app.buttons["Protect"].firstMatch.tap()
     app.buttons["4 stars"].firstMatch.tap()
     XCTAssertTrue(app.buttons["Unprotect"].firstMatch.waitForExistence(timeout: 4))
+    XCTAssertFalse(app.buttons["Flag"].exists)
+    XCTAssertFalse(app.buttons["Reject"].exists)
     capture("Inspect")
     app.navigationBars.buttons.element(boundBy: 0).tap()
     XCTAssertTrue(first.waitForExistence(timeout: 4))
@@ -109,9 +125,29 @@ import XCTest
     capture("Selected")
     app.buttons["Import 1"].firstMatch.tap()
     XCTAssertTrue(transfer.waitForExistence(timeout: 4))
-    app.buttons["Camera"].firstMatch.tap()
+    app.tabBars.buttons["Camera"].firstMatch.tap()
     XCTAssertTrue(app.staticTexts["1 photo saved"].firstMatch.waitForExistence(timeout: 12))
     capture("Dashboard")
+
+    app.buttons["Review"].firstMatch.tap()
+    app.buttons["Unsaved"].firstMatch.tap()
+    app.buttons["selectPhotos"].firstMatch.tap()
+    let trash = app.buttons["Trash"].firstMatch
+    XCTAssertTrue(trash.waitForExistence(timeout: 4))
+    XCTAssertFalse(trash.isEnabled)
+    app.buttons["Select All"].firstMatch.tap()
+    XCTAssertTrue(app.buttons["Import 4"].firstMatch.waitForExistence(timeout: 4))
+    trash.tap()
+    let prompt = app.alerts["Delete 3 sample photos?"].firstMatch
+    XCTAssertTrue(prompt.waitForExistence(timeout: 4))
+    capture("Trash")
+    prompt.buttons["Cancel"].tap()
+    XCTAssertTrue(app.buttons["Import 4"].firstMatch.waitForExistence(timeout: 4))
+    trash.tap()
+    prompt.buttons["Delete"].tap()
+    XCTAssertTrue(app.buttons["Import Unsaved (1)"].firstMatch.waitForExistence(timeout: 4))
+    XCTAssertTrue(app.buttons["DSCF0424"].firstMatch.exists)
+    XCTAssertFalse(app.buttons["DSCF0422"].exists)
   }
 
   func testOfflineLibrary() {

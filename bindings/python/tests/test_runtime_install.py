@@ -2,6 +2,7 @@
 
 import json
 import struct
+import zlib
 
 import pytest
 from fujimod import usb
@@ -103,6 +104,7 @@ class Peer:
                 self.put(0x3000, (2 if op == 1 else 1).to_bytes(4, "little"))
             if op == 4:
                 self.put(0x204C, (1).to_bytes(4, "little"))
+            hook = int.from_bytes(self.get(0x3000, 4), "little")
             self.put(
                 0x2060,
                 struct.pack(
@@ -111,8 +113,8 @@ class Peer:
                     op,
                     0,
                     2 if op == 4 else 0,
-                    0,
-                    0,
+                    int(hook == 2),
+                    int(hook == 1),
                     3,
                     token + int(self.replay),
                     1,
@@ -156,6 +158,9 @@ class Body:
 
     async def read_many(self, ranges: list[tuple[int, int]]) -> list[bytes]:
         return [await self.read(address, size) for address, size in ranges]
+
+    async def crc32(self, address: int, size: int) -> int:
+        return zlib.crc32(await self.read(address, size))
 
     async def write_many(self, writes: list[tuple[int, bytes]]) -> None:
         for address, data in writes:
@@ -229,7 +234,7 @@ async def test_stale_mailbox_keeps_publication_lease() -> None:
         session.abandon()
 
 
-async def test_preparation_upload_and_readback_use_script() -> None:
+async def test_preparation_upload_and_checksum_use_script() -> None:
     from .test_usb_callback import command, control, read
 
     E = testing.Exchange

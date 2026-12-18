@@ -78,6 +78,12 @@ pub trait Body: Send {
             Ok(())
         })
     }
+    /// The IEEE CRC-32 (zlib's) of a range. A body that can compute it on
+    /// the device overrides this so the bytes do not cross the transport; this
+    /// default reads the range and computes it here.
+    fn crc32(&mut self, range: Range) -> Pending<'_, u32> {
+        Box::pin(async move { Ok(crc32(&self.read(range).await?)) })
+    }
     fn synchronize(&mut self, range: Range) -> Pending<'_, ()>;
     fn protect(&mut self, range: Range) -> Pending<'_, ()>;
     fn control(&mut self, entry: u64, operation: u32) -> Pending<'_, ()>;
@@ -85,6 +91,17 @@ pub trait Body: Send {
     fn placed(&mut self, _image: &RuntimeImage, _lease: &Lease) -> Pending<'_, ()> {
         Box::pin(async { Ok(()) })
     }
+}
+/// The IEEE CRC-32 that zlib's `crc32` computes.
+pub fn crc32(bytes: &[u8]) -> u32 {
+    let mut crc = !0u32;
+    for &byte in bytes {
+        crc ^= u32::from(byte);
+        for _ in 0..8 {
+            crc = (crc >> 1) ^ (0xedb8_8320 & (crc & 1).wrapping_neg());
+        }
+    }
+    !crc
 }
 pub enum Placement<'a> {
     Relocate,
@@ -227,8 +244,9 @@ impl Installer {
             address: self.image.link_base | self.image.control.read_alias,
             size: self.image.bytes.len() as u64,
         };
-        if body.read(range).await? != self.image.bytes {
-            return Err(Error::Invalid("image upload readback differs"));
+        // One checksum of the uploaded range verifies the single transfer.
+        if body.crc32(range).await? != crc32(&self.image.bytes) {
+            return Err(Error::Invalid("image upload checksum differs"));
         }
         Ok(())
     }
@@ -278,28 +296,12 @@ impl Installer {
         self.lease.as_mut().unwrap().freed = true;
         Ok(status)
     }
-    async fn words(body: &mut impl Body, addresses: &[u64]) -> Result<Vec<u32>> {
-        let ranges = addresses
-            .iter()
-            .map(|&address| Range { address, size: 4 })
-            .collect();
-        body.read_many(ranges)
-            .await?
-            .into_iter()
-            .map(|bytes| {
-                Ok(u32::from_le_bytes(
-                    bytes
-                        .try_into()
-                        .map_err(|_| Error::Invalid("word read size"))?,
-                ))
-            })
-            .collect()
-    }
-    /// One control operation. Device waits: one ownership read, one write
+    /// One control operation. Upload verified the image bytes; before each
+    /// call the lease cookie (magic and nonce in the image's state) shows the
+    /// region is still this lease's. Device waits: one cookie read, one write
     /// batch, the body's synchronization and control call, one result read, and
-    /// for INSTALL/ROLLBACK a synchronization and one hook read. The mailbox
-    /// echo of nonce, operation and the fresh token verifies the control words;
-    /// installed state and every hook word verify the final state.
+    /// for INSTALL/ROLLBACK a final synchronization. The device counts
+    /// matching hook words after each operation in the token-bound reply.
     pub async fn control(
         &mut self,
         body: &mut impl Body,
@@ -317,19 +319,11 @@ impl Installer {
             size: 4,
         };
         let ownership = body
-            .read_many(vec![
-                Range {
-                    address: self.image.link_base | c.read_alias,
-                    size: u64::from(c.code_size),
-                },
-                word(c.magic_offset),
-                word(c.nonce_offset),
-            ])
+            .read_many(vec![word(c.magic_offset), word(c.nonce_offset)])
             .await?;
-        if ownership.len() != 3
-            || ownership[0] != self.image.bytes[..c.code_size as usize]
-            || ownership[1] != c.magic.to_le_bytes()
-            || ownership[2] != c.nonce.to_le_bytes()
+        if ownership.len() != 2
+            || ownership[0] != c.magic.to_le_bytes()
+            || ownership[1] != c.nonce.to_le_bytes()
         {
             return Err(Error::Invalid("image ownership lost"));
         }
@@ -355,7 +349,7 @@ impl Installer {
         }
         body.control(self.image.link_base + u64::from(c.control_offset), code)
             .await?;
-        let mut ranges = vec![
+        let ranges = vec![
             Range {
                 address: (state + u64::from(c.mailbox.offset)) | c.read_alias,
                 size: u64::from(c.mailbox.size),
@@ -363,12 +357,8 @@ impl Installer {
             word(c.installed_offset),
             word(c.inits_done_offset),
         ];
-        ranges.extend(self.image.hooks.iter().map(|hook| Range {
-            address: hook.address | c.read_alias,
-            size: 4,
-        }));
         let replies = body.read_many(ranges).await?;
-        if replies.len() != 3 + self.image.hooks.len() {
+        if replies.len() != 3 {
             return Err(Error::Invalid("result read count"));
         }
         let mailbox = &replies[0];
@@ -423,16 +413,10 @@ impl Installer {
         }
         self.lease.as_mut().unwrap().installed = installed == 1;
         let installed = installed == 1;
-        let wanted: Vec<u32> = self
-            .image
-            .hooks
-            .iter()
-            .map(|hook| if installed { hook.new } else { hook.old })
-            .collect();
-        for (bytes, wanted) in replies[3..].iter().zip(&wanted) {
-            if value(bytes)? != *wanted {
-                return Err(Error::Invalid("hook readback differs"));
-            }
+        let count = self.image.hooks.len();
+        let expected = if installed { (count, 0) } else { (0, count) };
+        if (result.words_new as usize, result.words_old as usize) != expected {
+            return Err(Error::Invalid("device hook counts differ"));
         }
         // A TEARDOWN still waiting on the body's own tasks answers with what
         // it holds before it has run its finis; the caller repeats it. One
@@ -453,15 +437,6 @@ impl Installer {
         }
         if matches!(op, Operation::Install | Operation::Rollback) {
             body.synchronize(self.range()).await?;
-            let addresses: Vec<u64> = self
-                .image
-                .hooks
-                .iter()
-                .map(|hook| hook.address | c.read_alias)
-                .collect();
-            if Self::words(body, &addresses).await? != wanted {
-                return Err(Error::Invalid("hook changed after synchronization"));
-            }
         }
         Ok(result)
     }

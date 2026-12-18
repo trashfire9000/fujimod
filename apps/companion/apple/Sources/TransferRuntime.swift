@@ -13,16 +13,15 @@ import SwiftUI
     if let request { end(request) }
     request = id
     #if os(iOS)
-      UIApplication.shared.isIdleTimerDisabled = true
       task = UIApplication.shared.beginBackgroundTask(withName: "Save camera photos") {
         [weak self] in
         guard let self, self.request == id else { return }
         self.end(id)
         expired(id)
       }
+      Diagnostics.shared.record("backgroundTask", ["granted": task == .invalid ? 0 : 1])
       if task == .invalid {
         request = nil
-        UIApplication.shared.isIdleTimerDisabled = false
         expired(id)
       }
     #else
@@ -35,7 +34,6 @@ import SwiftUI
     guard request == id else { return }
     request = nil
     #if os(iOS)
-      UIApplication.shared.isIdleTimerDisabled = false
       if task != .invalid {
         UIApplication.shared.endBackgroundTask(task)
         task = .invalid

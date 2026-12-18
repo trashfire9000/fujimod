@@ -114,6 +114,7 @@ fn client(scripts: Vec<Script>) -> Client<TestSessions> {
             internal_version: "1".into(),
             code_checks: vec![],
             service: None,
+            capture_busy: vec![],
             mechanism: Mechanism::Mailbox {
                 search_address: 0x1000,
                 search_bytes: 64,
@@ -133,6 +134,7 @@ fn client(scripts: Vec<Script>) -> Client<TestSessions> {
         fatal: Arc::new(AtomicBool::new(false)),
         lease: None,
         hold: false,
+        capture_wait: crate::capture::Wait::CAPTURE,
     }
 }
 #[test]
@@ -257,6 +259,9 @@ struct MailboxState {
     opens: usize,
     closes: usize,
     searches: usize,
+    identity_checks: usize,
+    /// The request write times out, as when the camera stops answering.
+    request_times_out: bool,
 }
 impl MailboxState {
     fn put(&mut self, at: u32, value: u32) {
@@ -296,6 +301,7 @@ impl fujimod_usb::testing::Peer for MailboxPeer {
         let word = |n| u32::from_le_bytes(raw[n..n + 4].try_into().unwrap());
         match word(0) {
             0x150000 => {
+                state.identity_checks += 1;
                 let text = if word(16) == 4 { "Model" } else { "1" };
                 state.reply = raw[..16].to_vec();
                 state.reply.extend(
@@ -321,6 +327,11 @@ impl fujimod_usb::testing::Peer for MailboxPeer {
                         state.reply.extend(bytes);
                     }
                     3 => {
+                        if at == 0x1104 && state.request_times_out {
+                            return Err(fujimod_usb::Error::Timeout(
+                                fujimod_usb::error::TransferStage::BulkOut,
+                            ));
+                        }
                         for (n, b) in raw[36..].iter().enumerate() {
                             state.memory.insert(at + n as u32, *b);
                         }
@@ -374,6 +385,7 @@ fn large_read_bursts_reuse_a_session_but_idle_sync_and_deadlines_release_it() {
             fatal: Arc::new(AtomicBool::new(false)),
             lease: None,
             hold: false,
+            capture_wait: crate::capture::Wait::CAPTURE,
         };
         for _ in 0..2 {
             assert!(matches!(
@@ -460,6 +472,7 @@ fn sd_transactions_yield_to_another_ff80_client_and_revalidate_the_descriptor_hi
             fatal: Arc::new(AtomicBool::new(false)),
             lease: None,
             hold: false,
+            capture_wait: crate::capture::Wait::CAPTURE,
         };
         for _ in 0..2 {
             assert!(matches!(
@@ -481,6 +494,7 @@ fn sd_transactions_yield_to_another_ff80_client_and_revalidate_the_descriptor_hi
                     .unwrap();
             outside.close().await.unwrap();
         }
+        client.hold = true;
         let batch = (0..3)
             .map(|_| Request::ReadDirectory {
                 path: "A:\\".into(),
@@ -490,6 +504,13 @@ fn sd_transactions_yield_to_another_ff80_client_and_revalidate_the_descriptor_hi
             client.transaction(Operation::Card(batch)).await.unwrap(),
             Answer::Card(r) if r.len() == 3
         ));
+        client
+            .transaction(Operation::Card(vec![Request::ReadDirectory {
+                path: "A:\\".into(),
+            }]))
+            .await
+            .unwrap();
+        client.transaction(Operation::Close).await.unwrap();
         let state = state.lock().unwrap();
         assert_eq!(
             (state.opens, state.closes),
@@ -499,6 +520,10 @@ fn sd_transactions_yield_to_another_ff80_client_and_revalidate_the_descriptor_hi
         assert_eq!(
             state.searches, 1,
             "the next transaction verifies the hint instead of rescanning"
+        );
+        assert_eq!(
+            state.identity_checks, 6,
+            "each of three new sessions reads product and version once"
         );
         assert_eq!(client.mailbox_hint, Some(0x1000));
         assert_eq!(state.word(0x111c), u32::MAX);
@@ -567,4 +592,80 @@ fn missing_mount_map_fails_before_opening_usb() {
         }
         Ok(_) => panic!("Firmware without a state map must not start a USB worker"),
     }
+}
+
+#[test]
+fn a_failed_request_keeps_its_error_when_closing_the_volume_fails_too() {
+    block_on(async {
+        let mut state = MailboxState::default();
+        let words = [
+            0x314c4946, 3, 0, 0x1100, 0x1104, 0x1108, 0x110c, 0x1110, 0x1180, 0x1200, 0x1114,
+            0x1118, 0x111c, 0x1120, 0, 0,
+        ];
+        for (n, value) in words.into_iter().enumerate() {
+            state.put(0x1000 + n as u32 * 4, value);
+        }
+        state.put(0x1100, 64);
+        state.put(0x111c, u32::MAX);
+        state.request_times_out = true;
+        let state = Arc::new(std::sync::Mutex::new(state));
+        let mut profile = client(vec![]).capability;
+        profile.as_mut().unwrap().mechanism = Mechanism::Mailbox {
+            search_address: 0x1000,
+            search_bytes: 0x400,
+            address_alias: 0,
+            build: None,
+        };
+        let mut client = Client {
+            sessions: MailboxSessions(state.clone()),
+            capability: profile,
+            product: "Model".into(),
+            internal_version: "1".into(),
+            bulk: None,
+            flash: None,
+            service: None,
+            limits: DebugMemoryLimits {
+                read: NonZeroU32::new(256).unwrap(),
+                write: NonZeroU32::new(256).unwrap(),
+            },
+            mailbox_hint: None,
+            fenced: false,
+            fatal: Arc::new(AtomicBool::new(false)),
+            lease: None,
+            hold: false,
+            capture_wait: crate::capture::Wait::CAPTURE,
+        };
+        let Err(error) = client
+            .transaction(Operation::Card(vec![Request::ReadDirectory {
+                path: "A:\\".into(),
+            }]))
+            .await
+        else {
+            panic!("a timed-out request cannot succeed");
+        };
+        let text = error.to_string();
+        assert!(
+            text.contains("timed out during BulkOut"),
+            "the request's own failure is reported: {text}"
+        );
+        assert!(
+            text.contains("Card volume fenced; retain its reservation"),
+            "the close failure is reported too: {text}"
+        );
+        assert!(client.fenced);
+        assert!(matches!(
+            client
+                .transaction(Operation::Card(vec![Request::ReadDirectory {
+                    path: "A:\\".into()
+                }]))
+                .await,
+            Err(fujimod_usb::Error::CompletionUnknown)
+        ));
+        let state = state.lock().unwrap();
+        assert_eq!(
+            (state.opens, state.closes),
+            (1, 0),
+            "an uncertain exchange never closes or reacquires the session"
+        );
+    });
 }

@@ -110,11 +110,27 @@ its request after confirmed allocation refusals. It combines open/seek/read/clos
 for ranges fitting that buffer. The helper runs stock asynchronous storage
 operations, uses its own buffer and directory cursor, and installs no hooks or
 background timer. The stock SDK backend uses existing camera code.
+Setup calls the stock allocator through a 32-byte stub. It lives in the
+stock routine the card record names as its bootstrap, a routine only the
+diagnostic query selector calls, so it cannot run while setup borrows the
+selector's callback slot. Setup checks the routine's stock hash before writing
+the stub and restores the routine before returning. No configuration or other
+data that stock reads or saves is used.
+
+A card record may list `capture_busy` ranges: stock RAM that reads nonzero from
+the shutter press until the photo files are written, or while a UI mode change
+(such as entering or leaving playback) is pending. Before every SD operation,
+including helper setup, the tool reads them and waits up to 30 s, every 250 ms,
+for all to read zero, then refuses with an error. A range that cannot be read
+refuses at once. Records without the list keep the previous behavior.
 
 `--benchmark` mounts the volume, measures uncached POSIX memory and existing SD
 file reads at several request sizes, and unmounts. It reports decimal MB/s and
 does not write SD files. `FUJIMOD_MOUNT_TRACE=1` logs backend request sizes,
-session acquisition time, and operation time to stderr.
+session acquisition time, and operation time to stderr; a value containing `/`
+appends the same JSON lines to that file instead. Every transaction reports,
+a failed one included, with the last step it completed (`last_phase`), and
+helper setup reports the step it reached (`service_install`).
 `--benchmark-usb` measures the same bounded camera backend directly, without
 starting FSKit, and labels its output `usb-backend`. This isolates transport
 and storage costs while diagnosing the OS adapter.

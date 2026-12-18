@@ -1289,6 +1289,49 @@ fn statistics_dma_uses_its_selected_latency_instead_of_the_scene_frame_period() 
 mod output_timing;
 
 #[test]
+fn exr2_recipes_use_the_calibrated_gpu_without_a_run_profile() {
+    for id in ["x70-110-rec", "xe2s-111"] {
+        let spec = prepare(id, &[]).unwrap();
+        let gpu = &model(&spec, "graphics")["options"];
+        assert_eq!(gpu["copy_bytes_per_tick"], 61);
+        assert_eq!(gpu["gles_base_ticks"], 340);
+        assert_eq!(gpu["gles_draw_ticks"], 23);
+        assert_eq!(gpu["gles_blended_pixel_microticks"], 121_153);
+        assert_eq!(gpu["gles_filled_pixel_microticks"], 158_400);
+    }
+}
+
+#[test]
+fn x70_rec_lcd_uses_the_measured_output_cadence() {
+    let lcd = prepare("x70-110", &["x70-110-display-rec-lcd".into()]).unwrap();
+    assert_eq!(
+        model(&lcd, "display_timing")["options"]["frame_ticks"],
+        219_993
+    );
+}
+
+#[test]
+fn exr2_display_overlay_changes_only_the_display_period() {
+    let base = prepare("xe2s-111", &[]).unwrap();
+    let lcd = prepare("xe2s-111", &["xe2s-111-display-lcd".into()]).unwrap();
+    assert_eq!(
+        model(&base, "display_timing")["options"]["frame_ticks"],
+        400_000
+    );
+    assert_eq!(
+        model(&lcd, "display_timing")["options"]["frame_ticks"],
+        220_000
+    );
+    let mut changed = lcd.devices_value.clone();
+    for node in changed["nodes"].as_array_mut().unwrap() {
+        if node["name"] == "display_timing" {
+            node["model"]["options"]["frame_ticks"] = json!(400_000);
+        }
+    }
+    assert_eq!(changed, base.devices_value);
+}
+
+#[test]
 fn x70_display_profile_changes_only_the_display_clock() {
     let base = prepare("x70-110", &[]).unwrap();
     let fast = prepare("x70-110", &["x70-110-display-60hz".into()]).unwrap();
@@ -1687,6 +1730,28 @@ fn exr2_construction_receives_the_declared_microphone_input() {
         ),
         (&json!(48_000), &json!(0))
     );
+}
+
+#[test]
+fn exr2_construction_keeps_a_declared_duplex_microphone_input() {
+    use fujimod_catalog_run_inputs::RunAudioInputProfile;
+    // The X100T catalog declares its audio channel as a duplex with a silent
+    // receiver, so a movie run keeps that node as it is.
+    let audio = |profile: Option<RunAudioInputProfile>| {
+        let mut resolved = ResolvedConfiguration::bundled("x100t-111").unwrap();
+        resolved
+            .configuration
+            .preset
+            .as_mut()
+            .unwrap()
+            .factory_options
+            .audio_input_profile = profile;
+        model(&prepared(resolved).unwrap(), "serial_audio_duplex").clone()
+    };
+    let stills = audio(None);
+    assert_eq!(stills["kind"], "serial-audio-duplex");
+    let movie = audio(Some(RunAudioInputProfile::DeclaredSilentStereoPcm48000));
+    assert_eq!(movie, stills);
 }
 
 #[test]

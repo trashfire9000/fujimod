@@ -2812,6 +2812,18 @@
           },
           "type": "array"
         },
+        "echo_write_masks": {
+          "additionalProperties": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "description": "Bits an echoed input's write may set or clear, by register (decimal\nkeys). The write changes nothing; reads keep the declared input.",
+          "type": [
+            "object",
+            "null"
+          ]
+        },
         "stored_registers": {
           "description": "Plain words outside the retained commit: a write stores, a read returns it.",
           "items": {
@@ -3543,6 +3555,17 @@
           "minimum": 0,
           "type": "integer"
         },
+        "loader": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResetStabilizerLoader"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Declared block transfers (a virtual loader peer); without them the\nlink has its four-byte frames only."
+        },
         "power": {
           "description": "Outputs that power the controller while all are high.",
           "items": {
@@ -3582,6 +3605,77 @@
         "ready",
         "reset",
         "select"
+      ],
+      "type": "object"
+    },
+    "ResetStabilizerLoader": {
+      "additionalProperties": false,
+      "description": "Declared block transfers of a virtual in-body stabilizer controller: block\nread and write sessions opened by link commands, packets of one block each\n(see `fujimod_emulator_xp4_io::stabilizer_link`). The controller side is\nnot measured.",
+      "properties": {
+        "basis": {
+          "description": "Declared basis.",
+          "type": "string"
+        },
+        "block_bytes": {
+          "description": "Data bytes of one block packet: a power of two.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "boot_ticks": {
+          "description": "Virtual ticks from power applied with the reset output high to the\nready pad going low (the loader start).",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "busy_ticks": {
+          "description": "Virtual ticks the ready pad stays low after a programming step.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "erased": {
+          "description": "Value of never-written bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "read_command": {
+          "description": "Command id that opens a read session; data bits 3..0 select a region.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "read_regions": {
+          "additionalProperties": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "description": "Flash address each read selector (decimal) reads from.",
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "write_commands": {
+          "description": "Command ids that open a write session, in order: block count, address\nhigh half, address low half.",
+          "items": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "basis",
+        "block_bytes",
+        "boot_ticks",
+        "busy_ticks",
+        "erased",
+        "read_command",
+        "write_commands"
       ],
       "type": "object"
     },
@@ -5472,6 +5566,17 @@
           ],
           "description": "Selected storage profile. Absence preserves the base selection."
         },
+        "timing_profile": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RunTimingProfile"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Device costs fitted from camera benchmarks. Absence keeps the catalog's\ncosts."
+        },
         "user_journals": {
           "anyOf": [
             {
@@ -6503,6 +6608,48 @@
           "type": "string"
         }
       ]
+    },
+    "RunTimingProfile": {
+      "additionalProperties": false,
+      "description": "Per-device costs a run applies over the catalog's device options, fitted\nfrom camera benchmarks (`fujimod-timing-profile/1`). Each entry of\n`devices` is keyed by a model kind (`vector-gpu`) and becomes that model's\n`timing` option; the model decodes it into its own cost table and refuses\ncosts it does not know. A model with no `timing` option refuses any entry,\nand a board refuses a profile naming a model kind it does not have.",
+      "properties": {
+        "body": {
+          "description": "The body whose camera the costs were measured on.",
+          "type": "string"
+        },
+        "devices": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "description": "Cost tables by model kind: cost name to whole ticks or microticks.",
+          "type": "object"
+        },
+        "schema": {
+          "description": "Always `fujimod-timing-profile/1`.",
+          "type": "string"
+        },
+        "source": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Where the costs came from (fit inputs, method); never read by models.",
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "schema",
+        "body",
+        "devices"
+      ],
+      "type": "object"
     },
     "RunUserJournals": {
       "description": "Selection of externally supplied persistent user journals.",

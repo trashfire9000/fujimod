@@ -5,6 +5,7 @@ use fujimod_usb::{
     testing::{Peer, peer_session},
 };
 use futures_lite::future::block_on;
+use sha2::Digest;
 use std::{
     collections::BTreeMap,
     sync::{Arc, Mutex},
@@ -20,6 +21,8 @@ struct State {
     allocations: usize,
     frees: usize,
     refuse_init: bool,
+    /// The helper's call never answers, as when it blocks in the camera.
+    helper_times_out: bool,
     maximum_allocation: Option<u32>,
     /// ff80 memory reads, memory writes and queries received.
     commands: [usize; 3],
@@ -104,6 +107,9 @@ impl Peer for Device {
                         }
                         _ => panic!("unplanned allocator callback"),
                     },
+                    0x100000 if s.helper_times_out => {
+                        return Err(Error::Timeout(fujimod_usb::error::TransferStage::BulkOut));
+                    }
                     0x100000 => {
                         assert_eq!(w(16), 0x40102000);
                         assert_eq!(s.word(w(16) + 68), 13);
@@ -142,14 +148,18 @@ fn fixture() -> (
     state.number(0x2000, 0x3000);
     state.number(0x300c, 0x9000);
     state.put(0x4000, &words(&[0x4e7283c0, 1 << 20]));
-    state.number(0x5000, 0x40006000);
-    state.put(0x6080, &[0xa5; 32]);
+    state.put(0x6080, &[0xa5; 56]);
     state.number(0x7000, 0x77);
     state.number(0x7004, 1);
     let facts = QueryService {
         allocate: 0x8000,
         release: 0x8004,
-        configuration_pointer: 0x5000,
+        bootstrap: fujimod_catalog_bulk::CodeCheck {
+            name: "bulk_query_source".into(),
+            address: 0x6080,
+            size: 56,
+            sha256: format!("{:x}", sha2::Sha256::digest([0xa5; 56])),
+        },
         cache_clean: 0x8008,
         instruction_invalidate: 0x800c,
         barrier: 0x8010,
@@ -192,7 +202,7 @@ fn fixture() -> (
 fn restored(s: &State) {
     assert_eq!(s.word(0x300c), 0x9000);
     assert_eq!(s.bytes(0x4000, 8), words(&[0x4e7283c0, 1 << 20]));
-    assert_eq!(s.bytes(0x6080, 32), [0xa5; 32]);
+    assert_eq!(s.bytes(0x6080, 56), [0xa5; 56]);
 }
 #[test]
 fn setup_and_release_use_separate_sessions_and_restore_borrowed_words() {
@@ -223,7 +233,7 @@ fn setup_and_release_use_separate_sessions_and_restore_borrowed_words() {
     });
 }
 #[test]
-fn completed_setup_refusal_frees_its_allocation_and_restores_scratch() {
+fn completed_setup_refusal_frees_its_allocation_and_restores_the_bootstrap_routine() {
     block_on(async {
         let (state, facts, bulk, limits) = fixture();
         state.lock().unwrap().refuse_init = true;
@@ -240,6 +250,35 @@ fn completed_setup_refusal_frees_its_allocation_and_restores_scratch() {
         let s = state.lock().unwrap();
         restored(&s);
         assert_eq!((s.allocations, s.frees), (1, 1));
+    });
+}
+
+#[test]
+fn an_unanswered_setup_call_reports_its_step_and_failure_with_the_retained_allocation() {
+    block_on(async {
+        let (state, facts, bulk, limits) = fixture();
+        state.lock().unwrap().helper_times_out = true;
+        let mut session = peer_session(Device(state.clone()), 1 << 20, None)
+            .await
+            .unwrap();
+        let Err(error) = Service::install(&mut session, limits, &bulk, &facts).await else {
+            panic!("an unanswered call cannot complete setup");
+        };
+        let text = error.to_string();
+        for part in [
+            "timed out during BulkOut",
+            "helper setup (helper_instruction_sync) cleanup then failed",
+            "Setup completion unknown; helper allocation retained",
+        ] {
+            assert!(text.contains(part), "{part:?} missing from {text:?}");
+        }
+        assert_ne!(session.state(), SessionState::Ready);
+        let s = state.lock().unwrap();
+        assert_eq!(
+            (s.allocations, s.frees),
+            (1, 0),
+            "an uncertain call keeps its allocation"
+        );
     });
 }
 
@@ -311,8 +350,90 @@ fn install_and_release_batch_their_camera_commands() {
         let install = std::mem::take(&mut state.lock().unwrap().commands);
         service.release(&mut session, limits).await.unwrap();
         let release = state.lock().unwrap().commands;
-        assert_eq!(install, [105, 71, 20], "install [reads, writes, queries]");
-        assert_eq!(release, [56, 30, 11], "release [reads, writes, queries]");
+        assert_eq!(install, [104, 71, 20], "install [reads, writes, queries]");
+        assert_eq!(release, [55, 30, 11], "release [reads, writes, queries]");
         restored(&state.lock().unwrap());
+    });
+}
+
+#[test]
+fn a_changed_bootstrap_routine_refuses_before_any_write() {
+    block_on(async {
+        let (state, facts, bulk, limits) = fixture();
+        state.lock().unwrap().put(0x60b0, &[0]);
+        let mut session = peer_session(Device(state.clone()), 1 << 20, None)
+            .await
+            .unwrap();
+        let error = Service::install(&mut session, limits, &bulk, &facts)
+            .await
+            .err()
+            .unwrap();
+        assert!(
+            error.to_string().contains("Bootstrap routine differs"),
+            "{error}"
+        );
+        session.close().await.unwrap();
+        let s = state.lock().unwrap();
+        assert_eq!(s.commands[1], 0, "no camera write");
+        assert_eq!(s.allocations, 0);
+    });
+}
+
+async fn service_wait_counts(
+    checks: Option<Vec<fujimod_catalog_bulk::CodeCheck>>,
+) -> (u64, usize, u64) {
+    let (state, mut facts, bulk, limits) = fixture();
+    if let Some(checks) = checks {
+        facts.checks = checks;
+        for check in &mut facts.checks {
+            check.sha256 = format!("{:x}", sha2::Sha256::digest(vec![0; check.size as usize]));
+        }
+    }
+    let mut session = peer_session(Device(state.clone()), 1 << 20, None)
+        .await
+        .unwrap();
+    let before = session.round_trips();
+    let service = Service::install(&mut session, limits, &bulk, &facts)
+        .await
+        .unwrap();
+    let install = (
+        session.round_trips() - before,
+        state.lock().unwrap().commands[0],
+    );
+    let before_release = session.round_trips();
+    service.release(&mut session, limits).await.unwrap();
+    let release = session.round_trips() - before_release;
+    session.close().await.unwrap();
+    (install.0, install.1, release)
+}
+
+#[test]
+fn install_and_release_pipeline_x70_stock_checks_in_one_wait() {
+    block_on(async {
+        let catalog = ReferenceCatalog::bundled().unwrap();
+        let checks = &catalog
+            .card_files("x70-110")
+            .unwrap()
+            .service
+            .as_ref()
+            .unwrap()
+            .checks;
+        let reads = checks
+            .iter()
+            .map(|c| c.size.div_ceil(256) as usize)
+            .sum::<usize>();
+        assert!(reads > 1);
+        let one = service_wait_counts(None).await;
+        let many = service_wait_counts(Some(checks.clone())).await;
+        assert_eq!(
+            many.0, one.0,
+            "the X70 stock reads share one host round trip"
+        );
+        assert_eq!(many.2, one.2, "release pipelines the same checks");
+        assert_eq!(
+            many.1,
+            one.1 - 1 + reads,
+            "coalescing the wait keeps every 256-byte read"
+        );
     });
 }

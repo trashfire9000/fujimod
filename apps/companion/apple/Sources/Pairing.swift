@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import Security
 import SwiftUI
@@ -34,8 +33,9 @@ struct TransferPairing {
 
   // Namespace receipts by this trust relationship without exposing the secret.
   func identity() throws -> String {
-    let scope = Data("FujiMod receipt scope".utf8) + Data(try key())
-    return SHA256.hash(data: scope).prefix(16).map { String(format: "%02x", $0) }.joined()
+    var scope = [UInt8](repeating: 0, count: 32)
+    guard fm_pairing_identity(try key(), &scope) else { throw CocoaError(.fileReadCorruptFile) }
+    return String(decoding: scope, as: UTF8.self)
   }
 
   func randomKey() throws -> [UInt8] {
@@ -147,8 +147,8 @@ struct PersonalHotspot {
     password = saved.password
   }
 
-  func render(for pair: TransferPairing) -> Int32 {
-    guard let bytes = try? pair.randomKey() else { return -3 }
+  func render(for pair: TransferPairing, reuse: Bool = false) -> Int32 {
+    guard let bytes = try? (reuse ? pair.key() : pair.randomKey()) else { return -3 }
     var pixels = [UInt8](repeating: 255, count: 128 * 128)
     let capacity = pixels.count
     let side = fm_pairing_qr(
@@ -176,5 +176,76 @@ struct PersonalHotspot {
     key.removeAll()
     name = ""
     password = ""
+  }
+}
+
+// Keep the lookup ID and auto-receive preference in the same storage class as
+// the pairing. Losing the application container must not strand a saved key.
+struct PairingAnchor {
+  struct State: Codable, Equatable {
+    let guid: UUID
+    let receive: Bool
+  }
+  var account = "receiver"
+  var prefix = "hotspot-"
+  private var query: [String: Any] {
+    [kSecClass as String: kSecClassGenericPassword,
+     kSecAttrService as String: "com.fujimod.companion.identity",
+     kSecAttrAccount as String: account, kSecUseDataProtectionKeychain as String: true]
+  }
+  func save(_ state: State) throws {
+    let payload = try JSONEncoder().encode(state)
+    let attrs: [String: Any] = [kSecValueData as String: payload,
+      kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+    var code = SecItemAdd(query.merging(attrs) { _, new in new } as CFDictionary, nil)
+    if code == errSecDuplicateItem {
+      code = SecItemUpdate(query as CFDictionary, attrs as CFDictionary)
+    }
+    guard code == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(code)) }
+  }
+  private func saved() throws -> State? {
+    var search = query
+    search[kSecReturnData as String] = true
+    var item: CFTypeRef?
+    let code = SecItemCopyMatching(search as CFDictionary, &item)
+    if code == errSecItemNotFound { return nil }
+    guard code == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(code)) }
+    guard let data = item as? Data else { throw CocoaError(.fileReadCorruptFile) }
+    return try JSONDecoder().decode(State.self, from: data)
+  }
+  // Older builds named their keys after a random UUID kept only in preferences.
+  // Fetch attributes alone. A saved anchor always wins, even after Forget Camera.
+  private func mostRecentPairing() throws -> UUID? {
+    let search: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: "com.fujimod.companion.transfer",
+      kSecUseDataProtectionKeychain as String: true, kSecReturnAttributes as String: true,
+      kSecMatchLimit as String: kSecMatchLimitAll]
+    var result: CFTypeRef?
+    let code = SecItemCopyMatching(search as CFDictionary, &result)
+    if code == errSecItemNotFound { return nil }
+    guard code == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(code)) }
+    let items = result as? [[String: Any]] ?? []
+    let found = items.compactMap { item -> (Date, UUID)? in
+      guard let name = item[kSecAttrAccount as String] as? String, name.hasPrefix(prefix),
+            let id = UUID(uuidString: String(name.dropFirst(prefix.count))),
+            let date = item[kSecAttrCreationDate as String] as? Date else { return nil }
+      return (date, id)
+    }.sorted { $0.0 > $1.0 }
+    if found.count > 1 && found[0].0 == found[1].0 { return nil }
+    return found.first?.1
+  }
+  func resolve(local: UUID?, receive: Bool?) throws -> State {
+    if let state = try saved() { return state }
+    let active: UUID?
+    if let local, try TransferPairing(account: prefix + local.uuidString).exists() {
+      active = local
+    } else if receive == nil {
+      active = try mostRecentPairing()
+    } else {
+      active = nil
+    }
+    let state = State(guid: active ?? local ?? UUID(), receive: receive ?? (active != nil))
+    try save(state)
+    return state
   }
 }

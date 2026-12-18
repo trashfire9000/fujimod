@@ -78,7 +78,7 @@ fn model_recipe(name: &str) -> Result<Value, String> {
         // Software-profile copies (eglCopyBuffers of a full 720x480 RGBA8 frame to
         // a display buffer) cost one tick per 25 bytes: 4.61 ms, inside the 3.6 to
         // 5.7 ms range measured on hardware.
-        "graphics" => serde_json::from_str::<Value>("{\"kind\":\"vector-gpu\",\"options\":{\"ram_bytes\":536870912,\"max_fill_bytes\":67108864,\"max_copy_bytes\":67108864,\"max_clear_bytes\":67108864,\"bytes_per_tick\":16,\"copy_bytes_per_tick\":25,\"gles_base_ticks\":2544,\"gles_draw_ticks\":312,\"gles_filled_pixel_microticks\":158400,\"gles_blended_pixel_microticks\":114000,\"max_command_capture_bytes\":524288,\"copy_profile\":\"vg-32bpp-untile-unrotated\",\"clear_profile\":\"declared-vg-ui-primitives-unmeasured\"},\"controllers\":[\"irq0\",\"irq1\"]}").map_err(|e| e.to_string())?,
+        "graphics" => serde_json::from_str::<Value>("{\"kind\":\"vector-gpu\",\"options\":{\"ram_bytes\":536870912,\"max_fill_bytes\":67108864,\"max_copy_bytes\":67108864,\"max_clear_bytes\":67108864,\"bytes_per_tick\":16,\"copy_bytes_per_tick\":61,\"gles_base_ticks\":340,\"gles_draw_ticks\":23,\"gles_filled_pixel_microticks\":158400,\"gles_blended_pixel_microticks\":121153,\"max_command_capture_bytes\":524288,\"copy_profile\":\"vg-32bpp-untile-unrotated\",\"clear_profile\":\"declared-vg-ui-primitives-unmeasured\"},\"controllers\":[\"irq0\",\"irq1\"]}").map_err(|e| e.to_string())?,
         "scanout" => serde_json::from_str::<Value>("{\"kind\":\"scanout\",\"options\":{\"ram_bytes\":536870912,\"packing\":\"yycbcr\",\"matrix\":\"bt601-full\",\"graphics_profile\":\"mode1-abgr8888-straight\",\"backdrop_profile\":\"declared-black-canvas-unmeasured\",\"rectangle_profile\":\"exr2-signed-ycbcr-rectangle-overlay-unmeasured\",\"max_pixels\":8847360,\"reset_ticks\":2}}").map_err(|e| e.to_string())?,
         "display_timing" => serde_json::from_str::<Value>("{\"kind\":\"display-timing\",\"options\":{\"mode\":\"configured_clocked\",\"frame_ticks\":400000,\"stop_ticks\":2},\"clock\":\"clocks\",\"controllers\":[\"irq0\",\"irq1\"]}").map_err(|e| e.to_string())?,
         "display_formatter" => serde_json::from_str::<Value>("{\"kind\":\"formatter\",\"options\":{\"latch_delay\":2}}").map_err(|e| e.to_string())?,
@@ -2197,6 +2197,11 @@ pub(super) fn assemble(
         .preset
         .as_ref()
         .is_some_and(|p| p.factory_options.audio_input_profile.is_some());
+    let timing_profile = configuration
+        .preset
+        .as_ref()
+        .and_then(|p| p.factory_options.timing_profile.as_ref());
+    let mut timed_kinds = std::collections::BTreeSet::new();
     for rule in rules {
         let mut recipe = match (rule.name, browser) {
             ("sd", Some(browser)) => {
@@ -2317,6 +2322,12 @@ pub(super) fn assemble(
         {
             recipe["options"]["still_clock"] = declared;
         }
+        if let Some(profile) = timing_profile {
+            profile.apply(&mut recipe)?;
+            if let Some(kind) = recipe["kind"].as_str() {
+                timed_kinds.insert(kind.to_owned());
+            }
+        }
         let model: Model = serde_json::from_value(recipe.clone())
             .map_err(|error| format!("X70 node {}: {error}", rule.name))?;
         let windows = rule
@@ -2351,6 +2362,16 @@ pub(super) fn assemble(
             "dependencies": rule.dependencies,
             "model": recipe,
         }));
+    }
+    if let Some(profile) = timing_profile
+        && let Some(kind) = profile
+            .devices
+            .keys()
+            .find(|kind| !timed_kinds.contains(*kind))
+    {
+        return Err(format!(
+            "timing profile names model {kind}, which this board does not have"
+        ));
     }
     let mut wires = implementation_wires();
     wires.insert(

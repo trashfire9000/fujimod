@@ -51,54 +51,82 @@ pub const COPY_STATUS: u32 = 1 << 30;
 pub const CLEAR_STATUS: u32 = 1 << 31;
 pub const FILL_CONTROL: u32 = 0x0f100201;
 /// Completion time of one 3D command list, from its decoded workload:
-/// `base + draws * draw + ceil((filled * f + blended * b) / 1,000,000)` ticks,
-/// with the per-pixel terms in millionths of a tick.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// `base + draws * draw + target_changes * target_change
+///  + ceil((vertices * v + filled * f + blended * b + textured * t) / 1,000,000)`
+/// ticks, with the per-vertex and per-pixel terms in millionths of a tick.
+/// Textured pixels are also filled or blended pixels; their term is the extra
+/// cost of sampling. The base includes the completion interrupt's latency.
+/// A timing profile (`fujimod_emulator_devices::timing`, device
+/// `exr2-vector-gpu`) can override every term at run time.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct GlesLatency {
     pub base_ticks: u64,
     pub draw_ticks: u64,
     pub filled_pixel_microticks: u64,
     pub blended_pixel_microticks: u64,
+    #[serde(default)]
+    pub textured_pixel_microticks: u64,
+    #[serde(default)]
+    pub vertex_microticks: u64,
+    #[serde(default)]
+    pub target_change_ticks: u64,
 }
 impl GlesLatency {
     pub fn ticks(&self, workload: &fujimod_emulator_ip_dmp::gles::Workload) -> u64 {
-        let pixels = workload
-            .filled_pixels
-            .saturating_mul(self.filled_pixel_microticks)
-            .saturating_add(
-                workload
-                    .blended_pixels
-                    .saturating_mul(self.blended_pixel_microticks),
-            );
+        let micro = [
+            (workload.filled_pixels, self.filled_pixel_microticks),
+            (workload.blended_pixels, self.blended_pixel_microticks),
+            (workload.textured_pixels, self.textured_pixel_microticks),
+            (workload.vertices, self.vertex_microticks),
+        ]
+        .iter()
+        .fold(0u64, |sum, &(count, cost)| {
+            sum.saturating_add(count.saturating_mul(cost))
+        });
         self.base_ticks
             .saturating_add(workload.draws.saturating_mul(self.draw_ticks))
-            .saturating_add(pixels.div_ceil(1_000_000))
+            .saturating_add(
+                workload
+                    .target_changes
+                    .saturating_mul(self.target_change_ticks),
+            )
+            .saturating_add(micro.div_ceil(1_000_000))
     }
 }
-/// X70 1.10 3D list latency at the 12 MHz tick (12,000 ticks per ms). Camera
-/// run of 2026-10-31: 106 Focalized UI frames, touch scrolling plus key and tab
-/// updates. Least squares over all frames, submission to the first completion
-/// interrupt, gave 4.82 ms + 13.2 ns per filled pixel + 9.5 ns per blended
-/// pixel + 0.026 ms per draw call, maximum error 1.9 ms. That interval already
-/// contains the frame copy: completion follows it by only 0.3 to 0.6 ms
-/// (submission to completion is 5.3 ms for small frames, 15.5 ms for scroll
-/// frames). The copy is modeled separately (55,296 ticks, 4.608 ms), so the
-/// list's base is the fitted base less the copy. Filled and blended pixels are
-/// disjoint, as in the camera's counters. Converted to ticks:
-///
-/// - base: (4.82 ms - 4.608 ms) x 12,000 = 2,544 ticks
-/// - draw call: 0.026 ms x 12,000 = 312 ticks
-/// - filled pixel: 13.2 ns x 0.012 ticks/ns = 0.1584 ticks = 158,400 microticks
-/// - blended pixel: 9.5 ns x 0.012 ticks/ns = 0.114 ticks = 114,000 microticks
-///
-/// With the 55,296-tick copy after the list, scroll frames (481,584 filled,
-/// ~135k blended, ~75 draws) price at ~14.4 ms against the camera's 14.1 to
-/// 15.0 ms, and 1.3k-pixel frames at ~5 ms against 4.7 to 5.3 ms.
-pub const X70_GLES_LATENCY: GlesLatency = GlesLatency {
-    base_ticks: 2_544,
-    draw_ticks: 312,
+/// Running totals of the 3D lists' workloads.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GlesWorkloadTotal {
+    pub lists: u64,
+    pub total: fujimod_emulator_ip_dmp::gles::Workload,
+}
+impl GlesWorkloadTotal {
+    fn add(&mut self, workload: &fujimod_emulator_ip_dmp::gles::Workload) {
+        let total = &mut self.total;
+        self.lists += 1;
+        total.draws += workload.draws;
+        total.filled_pixels += workload.filled_pixels;
+        total.blended_pixels += workload.blended_pixels;
+        total.textured_pixels += workload.textured_pixels;
+        total.vertices += workload.vertices;
+        total.target_changes += workload.target_changes;
+    }
+}
+/// EXR II at 12 MHz. X70 1.10 warm rectangle lists and type-3 RGBA
+/// exports, launch to first interrupt status read (sample SHA-256
+/// 2657f72c5473493e2266792eb1bacb323147624f2fd85ee71e58af5d5ea7c7b8).
+/// Other EXR II bodies share this estimate until calibrated individually.
+/// The sweep did not isolate opaque fill, so retain the earlier X70
+/// estimate of 13.2 ns per filled pixel. No target switch penalty was fit.
+pub const EXR2_COPY_BYTES_PER_TICK: u64 = 61;
+pub const EXR2_GLES_LATENCY: GlesLatency = GlesLatency {
+    base_ticks: 340,
+    draw_ticks: 23,
     filled_pixel_microticks: 158_400,
-    blended_pixel_microticks: 114_000,
+    blended_pixel_microticks: 121_153,
+    textured_pixel_microticks: 5_300,
+    vertex_microticks: 8_476_995,
+    target_change_ticks: 0,
 };
 /// Tile bytes are retained unchanged by the optional untile profile.
 pub const COPY_PROFILE: &str = "vg-32bpp-untile-unrotated";
@@ -379,11 +407,21 @@ pub struct CommandProcessor {
     pub bytes_per_tick: u64,
     pub copy_bytes_per_tick: u64,
     pub gles_latency: GlesLatency,
+    /// Workload of every 3D list so far; a harness samples it around a
+    /// benchmark step to fit timing profiles.
+    #[serde(default)]
+    pub gles_workload: GlesWorkloadTotal,
     /// Sum of the 3D completion delays scheduled so far, in ticks.
     pub gles_latency_ticks: u64,
     /// Ticks the superseded byte rate would have charged for the same 3D jobs.
     /// Comparison only; never scheduled.
     pub gles_byte_rate_ticks: u64,
+    /// Ticks every job (fill, copy, clear, 3D list) costs on top of its work.
+    #[serde(default)]
+    pub command_overhead_ticks: u64,
+    /// Ticks from a job's end to its status and interrupt.
+    #[serde(default)]
+    pub irq_latency_ticks: u64,
     pub copy_profile: Option<Profile>,
     pub clear_profile: Option<Profile>,
     pub completions: BTreeMap<u64, Completion>,
@@ -418,10 +456,13 @@ impl Default for CommandProcessor {
             max_command_capture_bytes: 0x10000,
             max_clear_bytes: 0x04000000,
             bytes_per_tick: 16,
-            copy_bytes_per_tick: 16,
-            gles_latency: X70_GLES_LATENCY,
+            copy_bytes_per_tick: EXR2_COPY_BYTES_PER_TICK,
+            gles_latency: EXR2_GLES_LATENCY,
+            gles_workload: GlesWorkloadTotal::default(),
             gles_latency_ticks: 0,
             gles_byte_rate_ticks: 0,
+            command_overhead_ticks: 0,
+            irq_latency_ticks: 0,
             copy_profile: None,
             clear_profile: None,
             completions: BTreeMap::new(),
@@ -738,7 +779,15 @@ impl CommandProcessor {
         self.write_with_receipts(cpu, address, 4, value, host, actions, record_receipts)
     }
 
+    /// The engine runs one job at a time: a submission needs an idle engine and
+    /// an acknowledged previous completion (fill, copy, clear and 3D share it),
+    /// so the work queue is the driver's, in software. Each job finishes
+    /// `command_overhead_ticks` plus its own cost after it is submitted, and
+    /// its status and interrupt follow `irq_latency_ticks` later.
     fn schedule(&mut self, completion: Completion, delay: u64, actions: &mut Vec<Action>) {
+        let delay = delay
+            .saturating_add(self.command_overhead_ticks)
+            .saturating_add(self.irq_latency_ticks);
         let token = self.next_token;
         self.next_token += 1;
         self.completions.insert(token, completion);
@@ -805,6 +854,7 @@ impl CommandProcessor {
                     .sum::<u64>();
                 let workload = self.gles.workload();
                 let delay = self.gles_latency.ticks(&workload);
+                self.gles_workload.add(&workload);
                 self.gles_latency_ticks += delay;
                 self.gles_byte_rate_ticks += self.delay(command_bytes + bytes);
                 if job.record_receipts {
@@ -815,6 +865,9 @@ impl CommandProcessor {
                             ("draws", num(workload.draws)),
                             ("filled_pixels", num(workload.filled_pixels)),
                             ("blended_pixels", num(workload.blended_pixels)),
+                            ("textured_pixels", num(workload.textured_pixels)),
+                            ("vertices", num(workload.vertices)),
+                            ("target_changes", num(workload.target_changes)),
                             ("latency_ticks", num(delay)),
                         ],
                     );
@@ -1091,6 +1144,7 @@ impl CommandProcessor {
         let count = output.iter().map(|(_, b)| b.len() as u64).sum::<u64>();
         let workload = self.gles.workload();
         let delay = self.gles_latency.ticks(&workload);
+        self.gles_workload.add(&workload);
         self.gles_latency_ticks += delay;
         self.gles_byte_rate_ticks += self.delay(length + count);
         let job = self.new_job_with_receipts(receipts, || {
@@ -1102,6 +1156,9 @@ impl CommandProcessor {
                 ("draws", num(workload.draws)),
                 ("filled_pixels", num(workload.filled_pixels)),
                 ("blended_pixels", num(workload.blended_pixels)),
+                ("textured_pixels", num(workload.textured_pixels)),
+                ("vertices", num(workload.vertices)),
+                ("target_changes", num(workload.target_changes)),
                 ("latency_ticks", num(delay)),
                 ("completed", Value::Bool(false)),
             ]
@@ -2217,6 +2274,42 @@ impl CommandProcessor {
                     (
                         "blended_pixel_microticks".into(),
                         num(self.gles_latency.blended_pixel_microticks),
+                    ),
+                    (
+                        "textured_pixel_microticks".into(),
+                        num(self.gles_latency.textured_pixel_microticks),
+                    ),
+                    (
+                        "vertex_microticks".into(),
+                        num(self.gles_latency.vertex_microticks),
+                    ),
+                    (
+                        "target_change_ticks".into(),
+                        num(self.gles_latency.target_change_ticks),
+                    ),
+                ]),
+            ),
+            (
+                "gles_workload".into(),
+                dict([
+                    ("lists".into(), num(self.gles_workload.lists)),
+                    ("draws".into(), num(self.gles_workload.total.draws)),
+                    (
+                        "filled_pixels".into(),
+                        num(self.gles_workload.total.filled_pixels),
+                    ),
+                    (
+                        "blended_pixels".into(),
+                        num(self.gles_workload.total.blended_pixels),
+                    ),
+                    (
+                        "textured_pixels".into(),
+                        num(self.gles_workload.total.textured_pixels),
+                    ),
+                    ("vertices".into(), num(self.gles_workload.total.vertices)),
+                    (
+                        "target_changes".into(),
+                        num(self.gles_workload.total.target_changes),
                     ),
                 ]),
             ),

@@ -15,7 +15,12 @@
   "service": {
     "allocate": 12556692,
     "release": 12556724,
-    "configuration_pointer": 12572972,
+    "bootstrap": {
+      "name": "bulk_query_source",
+      "address": 17814284,
+      "size": 56,
+      "sha256": "e8cd0d533a34697869119b9e114a29b79917220442b52f2929dc17e9a5e2ff7e"
+    },
     "cache_clean": 271932,
     "instruction_invalidate": 272160,
     "barrier": 277300,
@@ -309,18 +314,6 @@
         "sha256": "290b0d8c160c1c456e7e4cdb14ac87d9f6d80129b454fe73d9f91580604a6e4c"
       },
       {
-        "name": "card_service_0x9446ac",
-        "address": 9717420,
-        "size": 32,
-        "sha256": "7f266ed07bc79a432cc5a8e75538fbecc9eb8a9d23a55c5fdbec85d870049387"
-      },
-      {
-        "name": "card_service_0x9445dc",
-        "address": 9717212,
-        "size": 148,
-        "sha256": "0a7ccc058ce94c0ad00f58285ff25a310c425b52e07994b397d5388826ebd2d3"
-      },
-      {
         "name": "card_service_cache",
         "address": 271908,
         "size": 532,
@@ -333,5 +326,22 @@
         "sha256": "4f5e46f3fcacb11933fd0f5e8fc33ae5837f738e38902a0e475c040ac5897890"
       }
     ]
-  }
+  },
+  "capture_busy": [
+    {
+      "name": "record_transition_save",
+      "address": 23076594,
+      "size": 2
+    },
+    {
+      "name": "completion_token_slots",
+      "address": 13036908,
+      "size": 64
+    },
+    {
+      "name": "ui_mode_request",
+      "address": 13453032,
+      "size": 4
+    }
+  ]
 }

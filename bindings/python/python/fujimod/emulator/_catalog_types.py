@@ -1302,6 +1302,12 @@ class BusDrain(TypedDict, total=False):
     processor_ids: Required[list[str]]
 
 
+class BusyRange(TypedDict, total=False):
+    address: Required[int]
+    name: Required[str]
+    size: Required[int]
+
+
 class CacheGeometry(TypedDict, total=False):
     l1_data_bytes: Required[int]
     l1_instruction_bytes: Required[int]
@@ -2611,7 +2617,12 @@ class ControlPosition(TypedDict, total=False):
     label: NotRequired[str | None]
 
 
-type ControlRole = Literal["command_control", "movie_record"]
+type ControlRole = Literal[
+    "command_control",
+    "movie_record",
+    "playback_zoom_in",
+    "playback_zoom_out",
+]
 
 
 type ControlSurface = Literal["top", "rear", "front", "bottom", "lens", "left", "right"]
@@ -3086,6 +3097,7 @@ FirmwareCard = TypedDict(
     "FirmwareCard",
     {
         "$schema": Required["str"],
+        "capture_busy": NotRequired["list[BusyRange]"],
         "code_checks": Required["list[CodeCheck]"],
         "firmware_id": Required["str"],
         "internal_version": Required["str"],
@@ -5282,6 +5294,7 @@ class PeripheralPartVariant4(TypedDict, total=False):
     kind: Required[Literal["image-sensor"]]
     read_gate: NotRequired[SensorRegisterBits | None]
     standby_gate: NotRequired[SensorRegisterBits | None]
+    still_optical_black: NotRequired[list[int] | None]
 
 
 class PeripheralPartVariant5(TypedDict, total=False):
@@ -5600,9 +5613,9 @@ class PulseInterface(TypedDict, total=False):
 class QueryService(TypedDict, total=False):
     allocate: Required[int]
     barrier: Required[int]
+    bootstrap: Required[CodeCheck]
     cache_clean: Required[int]
     checks: Required[list[CodeCheck]]
-    configuration_pointer: Required[int]
     functions: Required[list[int]]
     instruction_barrier: Required[int]
     instruction_invalidate: Required[int]
@@ -6135,6 +6148,7 @@ class ResetPowerChecksumRegisters(TypedDict, total=False):
 class ResetPowerPeerRules(TypedDict, total=False):
     basis: Required[str]
     echo_input_writes: NotRequired[list[int]]
+    echo_write_masks: NotRequired[dict[str, int] | None]
     stored_registers: NotRequired[list[int]]
 
 
@@ -6264,11 +6278,23 @@ type ResetSpiInputs = ResetFixedSpiInputs | UnknownSpiInput
 class ResetStabilizerLink(TypedDict, total=False):
     basis: Required[str]
     boot_ticks: Required[int]
+    loader: NotRequired[ResetStabilizerLoader | None]
     power: Required[list[ResetGpioPad]]
     ready: Required[ResetGpioPad]
     replies: NotRequired[dict[str, int] | None]
     reset: Required[ResetGpioPad]
     select: Required[ResetSelect]
+
+
+class ResetStabilizerLoader(TypedDict, total=False):
+    basis: Required[str]
+    block_bytes: Required[int]
+    boot_ticks: Required[int]
+    busy_ticks: Required[int]
+    erased: Required[int]
+    read_command: Required[int]
+    read_regions: NotRequired[dict[str, int] | None]
+    write_commands: Required[list[int]]
 
 
 class ResetStatisticsBuffer(TypedDict, total=False):
@@ -6736,6 +6762,7 @@ class RunFactoryOptions(TypedDict, total=False):
     settings: NotRequired[RunSettings | None]
     spi0_input_profile: NotRequired[RunSpi0InputProfile | None]
     storage_profile: NotRequired[RunStorageProfile | None]
+    timing_profile: NotRequired[RunTimingProfile | None]
     user_journals: NotRequired[RunUserJournals | None]
     video_encoder_backend: NotRequired[VideoEncoderBackend | None]
     wifi_sdio_profile: NotRequired[RunWifiSdioProfile | None]
@@ -7597,6 +7624,13 @@ type RunStorageProfile = Literal[
     "profile",
     "factory",
 ]
+
+
+class RunTimingProfile(TypedDict, total=False):
+    body: Required[str]
+    devices: Required[dict[str, dict[str, int]]]
+    schema: Required[str]
+    source: NotRequired[dict[str, str] | None]
 
 
 class RunUsbInput(TypedDict, total=False):

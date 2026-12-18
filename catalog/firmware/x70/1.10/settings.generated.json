@@ -2073,6 +2073,63 @@
           0
         ]
       }
+    },
+    "ccd_raw": {
+      "store": "main",
+      "offset": 295,
+      "values": {
+        "0": [
+          0
+        ],
+        "1": [
+          1
+        ],
+        "2": [
+          2
+        ]
+      }
+    },
+    "long_exposure_nr": {
+      "store": "main",
+      "offset": 304,
+      "values": {
+        "0": [
+          1
+        ],
+        "1": [
+          0
+        ]
+      }
+    },
+    "shutter_type": {
+      "store": "main",
+      "offset": 693,
+      "values": {
+        "0": [
+          0
+        ],
+        "1": [
+          1
+        ],
+        "2": [
+          2
+        ]
+      }
+    },
+    "rec_touch_mode": {
+      "store": "main",
+      "offset": 622,
+      "values": {
+        "0": [
+          0
+        ],
+        "1": [
+          1
+        ],
+        "2": [
+          2
+        ]
+      }
     }
   },
   "sections": [

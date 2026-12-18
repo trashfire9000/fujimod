@@ -16,7 +16,7 @@ final class GeotagTests: XCTestCase {
 
   @MainActor func testClosestUsableSampleAtCapture() throws {
     let track = AppCore()
-    _ = try track.update(.connection(.geotag))
+    _ = try track.update(.connection(.geotag(.record)))
     _ = try track.update(.connection(.locationPermission(true)))
     func append(_ sample: Fix) { _ = try! track.update(.connection(.sample(sample))) }
     append(fix(0))
@@ -29,7 +29,7 @@ final class GeotagTests: XCTestCase {
     XCTAssertNotNil(track.closest(to: start.addingTimeInterval(420)))
     XCTAssertNil(track.closest(to: start.addingTimeInterval(421)))
     XCTAssertNil(track.closest(to: start.addingTimeInterval(-301)))
-    _ = try track.update(.connection(.geotag))
+    _ = try track.update(.connection(.geotag(.off)))
     XCTAssertNil(track.closest(to: start))
   }
   func testCameraClock() {
@@ -79,7 +79,11 @@ final class AppCoreTests: XCTestCase {
       entry.clear()
       XCTAssertNil(entry.image)
       XCTAssertTrue(try pair.exists())
-      XCTAssertEqual(try pair.key().count, 32)
+      let key = try pair.key()
+      XCTAssertEqual(key.count, 32)
+      entry.restoreHotspot()
+      XCTAssertEqual(entry.render(for: pair, reuse: true), 0)
+      XCTAssertEqual(try pair.key(), key)
     }
 
     @MainActor func testPersonalHotspotSurvivesCancelAndCameraForget() throws {

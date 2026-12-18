@@ -3,16 +3,12 @@ use crate::{browse, stage::Publication};
 use fujimod_fuji_wireless::{Photo, import::Progress};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::VecDeque,
     ffi::c_void,
     sync::{
         Mutex,
         atomic::{AtomicBool, Ordering},
     },
-    time::{Duration, Instant},
 };
-
-const MAX_HISTORY_EVENTS: usize = 50;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Delivery {
@@ -21,9 +17,40 @@ pub struct Delivery {
     pub photo: Photo,
 }
 
+/// Created once per import action, even when the same gallery stays open.
+#[derive(Clone, Debug)]
+pub(crate) struct ImportBatch {
+    pub id: String,
+    pub started: f64,
+}
+
+impl ImportBatch {
+    pub fn start() -> Self {
+        use std::sync::atomic::AtomicU64;
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        // Distinguish actions even when the system clock returns the same tick.
+        static SEQUENCE: AtomicU64 = AtomicU64::new(0);
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default();
+        let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        Self {
+            id: format!("{:032x}-{sequence:016x}", now.as_nanos()),
+            started: now.as_secs_f64(),
+        }
+    }
+}
+
+/// Seconds between the Unix epoch and the Apple reference date (2001-01-01).
+pub(crate) const APPLE_EPOCH: f64 = 978_307_200.0;
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Receipt {
     pub item: Delivery,
+    pub run_id: String,
+    /// Unix seconds, independent of the Apple reference date used by saved.
+    pub run_started: f64,
     pub model: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shooting: Option<Box<crate::shooting::Shooting>>,
@@ -41,8 +68,9 @@ pub(crate) struct View {
     pub(crate) total: u32,
     pub(crate) fraction: f64,
     pub(crate) error: String,
-    pub(crate) choose: bool,
+    pub(crate) empty_gallery: bool,
     pub(crate) gallery: Option<browse::Gallery>,
+    pub(crate) offer: Option<u64>,
 }
 
 #[derive(Default, Clone, Copy, PartialEq, Debug, Serialize, facet::Facet)]
@@ -51,7 +79,6 @@ pub enum Phase {
     #[default]
     Idle,
     Listening,
-    Registering,
     Registered,
     Connecting,
     Browsing,
@@ -61,186 +88,23 @@ pub enum Phase {
 }
 
 pub(crate) enum Event {
-    Listen(bool),
+    Listen,
     Registered(String),
     Connecting(String),
-    Milestone {
-        title: String,
-        detail: String,
-    },
-    PhotoStart {
-        filename: String,
-        size: u32,
-        saved: u32,
-        total: u32,
-    },
     Browse(browse::Event),
     Transfer(Progress),
     Finished(Progress),
     Failed(String),
 }
 
-#[derive(Clone, Debug)]
-pub(crate) struct HistoryEvent {
-    pub(crate) id: u64,
-    pub(crate) title: String,
-    pub(crate) detail: String,
-    pub(crate) at: Instant,
-}
-
-#[derive(Default, Clone, Debug)]
-pub(crate) struct Telemetry {
-    pub(crate) next_event_id: u64,
-    pub(crate) events: VecDeque<HistoryEvent>,
-    pub(crate) last_contact: Option<Instant>,
-    pub(crate) last_tcp: Option<Instant>,
-    pub(crate) active: bool,
-    pub(crate) queue_saved: u32,
-    pub(crate) queue_total: u32,
-    pub(crate) photo_filename: Option<String>,
-    pub(crate) photo_bytes: u32,
-    pub(crate) photo_size: u32,
-    pub(crate) photo_started: Option<Instant>,
-    pub(crate) last_sample_at: Option<Instant>,
-    pub(crate) last_sample_bytes: u32,
-    pub(crate) ema_bps: Option<f64>,
-}
-
-impl Telemetry {
-    fn push(&mut self, at: Instant, title: impl Into<String>, detail: impl Into<String>) {
-        self.next_event_id += 1;
-        if self.events.len() == MAX_HISTORY_EVENTS {
-            self.events.pop_front();
-        }
-        self.events.push_back(HistoryEvent {
-            id: self.next_event_id,
-            title: title.into(),
-            detail: detail.into(),
-            at,
-        });
-    }
-
-    pub(crate) fn has_recent_contact(&self, now: Instant, window: Duration) -> bool {
-        self.last_contact
-            .is_some_and(|at| now.saturating_duration_since(at) < window)
-    }
-
-    fn observe(&mut self, event: &Event, now: Instant) {
-        match event {
-            Event::Listen(_) => {
-                self.active = false;
-            }
-            Event::Registered(_) | Event::Browse(_) => {}
-            Event::Connecting(camera) => {
-                self.last_tcp = Some(now);
-                self.last_contact = Some(now);
-                self.active = true;
-                self.queue_saved = 0;
-                self.queue_total = 0;
-                self.photo_filename = None;
-                self.photo_bytes = 0;
-                self.photo_size = 0;
-                self.photo_started = None;
-                self.last_sample_at = None;
-                self.last_sample_bytes = 0;
-                self.ema_bps = None;
-                self.push(now, "TCP connected", camera.clone());
-            }
-            Event::Milestone { title, detail } => {
-                self.last_contact = Some(now);
-                self.push(now, title.clone(), detail.clone());
-            }
-            Event::PhotoStart {
-                filename,
-                size,
-                saved,
-                total,
-            } => {
-                self.last_contact = Some(now);
-                self.active = true;
-                self.queue_saved = *saved;
-                self.queue_total = *total;
-                self.photo_filename = Some(filename.clone());
-                self.photo_bytes = 0;
-                self.photo_size = *size;
-                self.photo_started = Some(now);
-                self.last_sample_at = Some(now);
-                self.last_sample_bytes = 0;
-                self.ema_bps = None;
-            }
-            Event::Transfer(p) => {
-                self.last_contact = Some(now);
-                self.active = true;
-                let advanced_photo = p.saved > self.queue_saved;
-                self.queue_saved = p.saved;
-                self.queue_total = p.total;
-                if p.size > 0 {
-                    if p.bytes < self.photo_bytes || p.size != self.photo_size {
-                        self.photo_started = Some(now);
-                        self.last_sample_at = Some(now);
-                        self.last_sample_bytes = 0;
-                        self.ema_bps = None;
-                    }
-                    self.photo_bytes = p.bytes;
-                    self.photo_size = p.size;
-                    if !advanced_photo && p.bytes > self.last_sample_bytes {
-                        let dt = self
-                            .last_sample_at
-                            .map(|t| now.saturating_duration_since(t).as_secs_f64())
-                            .unwrap_or(0.0);
-                        if dt >= 0.2 {
-                            let inst = f64::from(p.bytes - self.last_sample_bytes) / dt;
-                            self.ema_bps =
-                                Some(self.ema_bps.map_or(inst, |prev| prev * 0.65 + inst * 0.35));
-                            self.last_sample_at = Some(now);
-                            self.last_sample_bytes = p.bytes;
-                        } else if self.ema_bps.is_none() {
-                            let elapsed = self
-                                .photo_started
-                                .map(|t| now.saturating_duration_since(t).as_secs_f64())
-                                .unwrap_or(0.0);
-                            if elapsed >= 0.2 {
-                                self.ema_bps = Some(f64::from(p.bytes) / elapsed);
-                            }
-                        }
-                    }
-                }
-            }
-            Event::Finished(p) => {
-                self.last_contact = Some(now);
-                self.active = false;
-                self.queue_saved = p.saved;
-                self.queue_total = p.total;
-                self.photo_bytes = self.photo_size;
-                if p.offered > 0 || p.total > 0 {
-                    let detail = if p.total == 0 {
-                        "Already saved".into()
-                    } else {
-                        format!("{} of {} saved", p.saved, p.total.max(p.saved))
-                    };
-                    self.push(now, "Import complete", detail);
-                }
-            }
-            Event::Failed(error) => {
-                self.last_contact = Some(now);
-                self.active = false;
-                self.push(now, "Transfer failed", error.clone());
-            }
-        }
-    }
-}
-
 impl View {
     fn receive(&mut self, event: Event) {
         let model = self;
+        model.offer = None;
         match event {
-            Event::Listen(register) => {
+            Event::Listen => {
                 *model = View {
-                    phase: if register {
-                        Phase::Registering
-                    } else {
-                        Phase::Listening
-                    },
+                    phase: Phase::Listening,
                     ..View::default()
                 };
             }
@@ -249,19 +113,9 @@ impl View {
                 model.phase = Phase::Registered;
             }
             Event::Connecting(camera) => {
-                *model = View {
-                    choose: model.choose,
-                    ..Default::default()
-                };
+                *model = View::default();
                 model.camera = camera;
                 model.phase = Phase::Connecting;
-            }
-            Event::Milestone { .. } => {}
-            Event::PhotoStart { saved, total, .. } => {
-                model.gallery = None;
-                model.phase = Phase::Importing;
-                model.saved = saved;
-                model.total = total;
             }
             Event::Browse(event) => browse::update(model, event),
             Event::Transfer(p) => {
@@ -272,22 +126,23 @@ impl View {
                 let part = if p.size == 0 || p.bytes == p.size {
                     0.0
                 } else {
-                    (f64::from(p.bytes) / f64::from(p.size)).clamp(0.0, 1.0)
+                    f64::from(p.bytes) / f64::from(p.size)
                 };
-                model.fraction =
-                    ((f64::from(p.saved) + part) / f64::from(p.total.max(1))).clamp(0.0, 1.0);
+                model.fraction = model
+                    .fraction
+                    .max((f64::from(p.saved) + part) / f64::from(p.total.max(1)))
+                    .min(1.0);
             }
             Event::Finished(p) => {
                 model.gallery = None;
-                model.choose = false;
                 model.phase = Phase::Complete;
+                model.empty_gallery = p.offered == 0;
                 model.saved = p.saved;
                 model.total = p.total;
                 model.fraction = 1.0;
             }
             Event::Failed(error) => {
                 model.gallery = None;
-                model.choose = false;
                 model.phase = Phase::Failed;
                 model.error = error;
             }
@@ -304,27 +159,102 @@ pub struct Archive {
     pub items: Vec<Receipt>,
     pub interrupted: Vec<Interrupted>,
 }
+/// An approved request belongs to the camera and network, across tab changes.
+/// A late result from an earlier visit must not repopulate the current grid.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RemoteRequest {
+    pub camera: String,
+    pub local: std::net::Ipv4Addr,
+    pub visit: u64,
+}
+
+#[derive(Default)]
+struct RemoteReview {
+    target: Option<RemoteRequest>,
+    pending: bool,
+}
+
 #[derive(Default)]
 pub struct Transfers {
+    pub(crate) cleanup: crate::cleanup::Cleanup,
+    remote: Mutex<RemoteReview>,
+    pub(crate) registrations: crate::registration::Registrations,
+    pub(crate) monitor: Mutex<crate::delivery::Monitors>,
+    pub(crate) sync_location: std::sync::Arc<Mutex<Option<crate::geolocation::SyncLocation>>>,
     pub track: Mutex<std::collections::VecDeque<crate::connection::Fix>>,
     pub journal: Mutex<()>,
     pub archive: Mutex<Archive>,
     status: Mutex<View>,
-    telemetry: Mutex<Telemetry>,
+    pub(crate) listener_issue: Mutex<Option<String>>,
+    pub(crate) thumbnail_folder: std::sync::OnceLock<std::path::PathBuf>,
+    review: Mutex<Option<String>>,
+    pub(crate) review_sources: Mutex<Vec<String>>,
+    pub(crate) confirm_imports: AtomicBool,
+    offer_sequence: std::sync::atomic::AtomicU64,
 }
 impl Transfers {
+    pub(crate) fn remote_review(&self, target: Option<(String, std::net::Ipv4Addr)>) {
+        let mut state = self.remote.lock().unwrap();
+        if state.target.as_ref().map(|t| (&t.camera, t.local))
+            == target.as_ref().map(|(c, ip)| (c, *ip))
+        {
+            return;
+        }
+        state.pending = target.is_some();
+        state.target = target.map(|(camera, local)| RemoteRequest {
+            camera,
+            local,
+            visit: self.next_offer(),
+        });
+    }
+    pub(crate) fn remote_pending(&self) -> bool {
+        self.remote.lock().unwrap().pending
+    }
+    pub(crate) fn take_remote(&self) -> Option<RemoteRequest> {
+        let mut state = self.remote.lock().unwrap();
+        if std::mem::take(&mut state.pending) {
+            state.target.clone()
+        } else {
+            None
+        }
+    }
+    pub(crate) fn current_remote(&self, request: &RemoteRequest) -> bool {
+        self.remote.lock().unwrap().target.as_ref() == Some(request)
+    }
+    pub(crate) fn next_offer(&self) -> u64 {
+        self.offer_sequence.fetch_add(1, Ordering::Relaxed)
+    }
+    pub(crate) fn owns_gallery(&self, camera: &str) -> bool {
+        let status = self.status.lock().unwrap();
+        status.camera == camera
+            && (status.gallery.is_some()
+                || (camera.starts_with("remote:")
+                    && matches!(status.phase, Phase::Connecting | Phase::Importing)))
+    }
+    pub(crate) fn review(&self, camera: Option<String>) {
+        *self.review.lock().unwrap() = camera;
+    }
+    pub(crate) fn reviewing(&self, camera: &str) -> bool {
+        self.review.lock().unwrap().as_deref() == Some(camera)
+    }
+    pub(crate) fn monitor(&self) -> std::sync::MutexGuard<'_, crate::delivery::Monitors> {
+        self.monitor.lock().unwrap()
+    }
     pub(crate) fn receiver(&self) -> View {
         self.status.lock().unwrap().clone()
     }
-    pub(crate) fn telemetry(&self) -> Telemetry {
-        self.telemetry.lock().unwrap().clone()
-    }
     pub(crate) fn observe(&self, event: Event) {
-        self.telemetry
-            .lock()
-            .unwrap()
-            .observe(&event, Instant::now());
-        self.status.lock().unwrap().receive(event);
+        if let Event::Failed(message) = &event {
+            let mut monitor = self.monitor();
+            monitor.interrupted();
+            if monitor.view.issue.is_none() {
+                monitor.failure("Transfer failed", message);
+            }
+        }
+        if let Event::Registered(name) = &event {
+            self.registrations.remember(name.clone());
+        }
+        self.status.lock().unwrap().receive(event)
     }
 }
 #[derive(Serialize, facet::Facet)]
@@ -334,6 +264,9 @@ pub struct CaptureFile {
     capture_date: String,
 }
 pub type Callback = extern "C" fn(*mut c_void, *const u8, usize, *mut Publication) -> bool;
+// Bound foreground redraws independently of ActivityKit and diagnostics.
+pub(crate) const PROGRESS_INTERVAL: std::time::Duration = std::time::Duration::from_millis(100);
+
 pub struct Shell<'a> {
     pub context: *mut c_void,
     pub callback: Callback,
@@ -352,8 +285,17 @@ impl Shell<'_> {
         };
         (self.callback)(self.context, bytes.as_ptr(), bytes.len(), out)
     }
+    pub fn stock_progress(&self, progress: Progress) {
+        self.core
+            .monitor()
+            .stock(&progress, std::time::Instant::now());
+        self.event(Event::Transfer(progress));
+    }
     pub fn event(&self, event: Event) {
         self.core.observe(event);
+        self.refresh();
+    }
+    pub fn refresh(&self) {
         (self.callback)(self.context, std::ptr::null(), 0, std::ptr::null_mut());
     }
     pub fn stopped(&self) -> bool {
@@ -363,12 +305,7 @@ impl Shell<'_> {
 impl Transfers {
     pub fn record(&self, f: crate::connection::Fix) {
         let mut track = self.track.lock().unwrap();
-        if (0.0..=5000.0).contains(&f.accuracy)
-            && (-90.0..=90.0).contains(&f.latitude)
-            && (-180.0..=180.0).contains(&f.longitude)
-            && f.time.is_finite()
-            && track.back().is_none_or(|last| f.time - last.time >= 5.)
-        {
+        if f.usable() && track.back().is_none_or(|last| f.time - last.time >= 5.) {
             if track.len() == 18000 {
                 track.pop_front();
             }
