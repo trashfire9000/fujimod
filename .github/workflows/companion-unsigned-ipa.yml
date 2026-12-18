@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: "macOS runner label (macos-15 includes Xcode 26; the build selects the newest Xcode_2x)"
+        description: "macOS runner label (the build selects the newest Xcode_2x; before Xcode 27 the app icon is flat)"
         required: false
-        default: macos-15
+        default: macos-15-intel
         type: choice
         options:
           - macos-26
@@ -23,8 +23,8 @@ permissions:
 
 jobs:
   build-unsigned-ipa:
-    name: Build unsigned FujiMod.ipa (${{ inputs.runner || 'macos-15' }})
-    runs-on: ${{ inputs.runner || 'macos-15' }}
+    name: Build unsigned FujiMod.ipa (${{ inputs.runner || 'macos-15-intel' }})
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 45
     steps:
       - name: Checkout repository
@@ -64,6 +64,9 @@ jobs:
             ln -sf "$(command -v mise)" "$HOME/.local/bin/mise"
           fi
           echo "$HOME/.local/share/mise/shims:$HOME/.local/bin:$(dirname "$(command -v mise)")" >> "$GITHUB_PATH"
+
+      - name: Use a flat app icon before Xcode 27
+        run: python3 .github/scripts/companion_flat_app_icon.py
 
       - name: Generate Swift bindings and Xcode project
         run: ./apps/companion/apple/generate.sh
