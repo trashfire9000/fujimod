@@ -32,19 +32,26 @@
           11
         ]
       },
+      "execution_clock": {
+        "basis": "Estimated, not measured, as on the X-T3 and X-E4: a Cortex-A7 at roughly 1.2 GHz against the 54 MHz device tick gives about 22 instructions per tick at one instruction per cycle, and those bodies run 6. At the default one instruction per tick the X-S10 3.11 live-view tasks leave cores 0, 1 and 3 about 10% idle, and the priority-11 usb task, bound to core 0, waits ready for over 200M instructions inside its DWC3 interrupt enable (0x02149820 path), so USB control transfers NAK; at 6 those cores are about 27% idle and USB enumerates and answers ff80 requests.",
+        "instructions_per_tick": [
+          6,
+          1
+        ]
+      },
       "gpio_input": {
-        "basis": "Declared catalog input, not measured. Port 0 bits 0 and 1 (shutter S1/S2) and bit 13 (Q), and port 8 bits 5 (DRIVE/delete) and 6 (playback), rest high: their scanner rows read them active low, so a low resting level would read as held keys. The X-T30 declares the same port 8 bits high. Port 0 bit 11 is the lens-detect pad the X-S10 lens driver (0x01216000..0x0121f000, X-T4 lens pins) reads active low: it rests high, no lens mounted, because the board models no lens and a mounted lens that never answers posts ERR_LENS_TERMINAL_ERROR (0x9039). Port 10 bit 2 is shutter sensor 0x23 (see shutter), high at power-on, which the first shutter check expects.",
+        "basis": "Declared catalog input, not measured. Port 0 bits 0 and 1 (shutter S1/S2), bit 13 (Q) and bit 14 (Fn), and port 8 bits 5 (DRIVE/delete) and 6 (playback), rest high: their scanner rows read them active low, so a low resting level would read as held keys. For Fn, the stock scanner (0x0122f578, a kind-2 row) sets the row's raw byte when the GPIO level of the row source (0x0000000e, pad 0.14) equals the row's pressed level (0), so the released button must read high. With port 0 at 0x2803 (0.14 low), stock REC read row 30 (physical key 59, KEY_FUNCTION) as held: its stable byte (+0x19 of the row at 0x017b5c14) was 1. The X-T30 declares the same port 8 bits high. Port 8 bits 8 and 9 and port 9 bits 3 and 4 rest high for the same reason: they are kind-2 scanner rows whose pressed level is 0 (rows 21, 29, 20 and 22 of the table at 0x017b5854: physical keys 21 and 58 (KEY_FUNCTION2, event 0x203d) on pads 8.8 and 8.9, physical keys 22 and 20 on pads 9.3 and 9.4), read by the same sampler (0x0122f578), so a low resting level reads those keys as held from power-on. No other device of this body uses these pads. Port 0 bit 11 is the lens-detect pad the X-S10 lens driver (0x01216000..0x0121f000, X-T4 lens pins) reads active low: it rests high, no lens mounted, because the board models no lens and a mounted lens that never answers posts ERR_LENS_TERMINAL_ERROR (0x9039). Port 10 bit 2 is shutter sensor 0x23 (see shutter), high at power-on, which the first shutter check expects. Port 6 bit 4 is the MIC/REMOTE jack detect: control row physical key 29 (KEY_CODE_EXT_MICROPHONE) reads jack detector 0x1b (0x017b5f54: GPIO 0x00060004, a device plugged in when it reads 0), and the stock MIC/REMOTE RELEASE setting (byte +0xb of the settings block at [0x02b3127c], 0 = REMOTE at boot) decides whether that device is a microphone or a remote release (KEY_CODE_REMOTE_S1/S2 rows 0x0122f060 and 0x0122efe0). It rests high, nothing plugged in, as the X-T4 2.12 camera reads it. Low, the camera sees a remote release cable: entering the movie position shows CHECK MIC/REMOTE RELEASE SETTING, later mode dial positions are not processed while it is open, and a stock-lens run starts a still RAW conversion while closing the menu.",
         "levels": [
-          10243,
+          26627,
           0,
           0,
           0,
           0,
           0,
+          16,
           0,
-          0,
-          96,
-          0,
+          864,
+          24,
           4,
           0,
           0,
@@ -118,8 +125,20 @@
         },
         "jedec_id": 2145056
       },
+      "xp4_kb_engine": {
+        "basis": "Declared from the X-S10 3.11 driver of the page at 0xfffba000 (0x0218ee34..0x0218fd80), whose only client is the still step traced as KB_P_S / KB_P_E (0x0225ac58, task 0x60233b0). The client opens the engine (0x0218ee84: clocks, then the latch wait 0x0218f204, which writes control with bit 31 clear and polls until the bit reads set), waits for status bits 8 and 24 of +0x40, loads the descriptor words +0x18, +0x1c and +0x20, starts through control bits 31 and 0, and takes its completion on interrupt source 6, whose row at 0x015abe6c names line 139; the handler 0x0218ee34 acknowledges through word +0x48. This is the register contract of the X-E4 2.01 driver. Emulated X-S10 3.11 (strict SD card run, A at two stops below the still setup, stock Tv -164): the still step opens, starts and stops the engine once, its completion arrives on line 139, and the JPEG is saved with EXIF ExposureTime 3.1 s. Without the engine the same still stops on an unmapped read of +0x000 at 0x0218f210. The run time is the filter engine's 2 ms stand-in, not a measurement.",
+        "base": 4294680576,
+        "irq": 139,
+        "run_ticks": 108000
+      },
+      "xp4_sensor_frame_timing": {
+        "basis": "X-S10 3.11 AF-S half press. For the contrast scan the firmware selects sensor readout 17 (register 0x01 = 0x11; 0x0b in still live view) and writes the timing generator's frame length of 340 lines at +0x194 and its line length of 526 sensor clocks at +0x198: 2.484 ms a frame at 72 MHz. The firmware's own AF frame period [0x029c9914], which 0x024b4c78 takes from the sensor mode and the exposure, is 2498 us (342 lines of 526 clocks). The scan planner 0x0243ca84 divides lens travel times by that period: it skips 9 frames after each scan start (0x029919f4) and drives the lens at 6000 units a second, 15 units a frame. On the stand-in 59.94 Hz frame clock the 9 skipped frames lasted 150 ms: the lens moved about 990 of its 4000 units before the second contrast sample and the samples were 100 units apart, so a scan that began less than 990 units from the peak passed it unseen. With the generator's frame length a scan from 2600 units away ends in focus 1 unit from the scene's position. The shutter line (registers 0x18 low, 0x19 high) is 167 during the scan. Still live view writes 65500 lines of 418 clocks, which is not its frame length, so it and the other readouts keep the stand-in period. The generator words and the registers are the firmware's writes, read in emulation; the 72 MHz clock is the X-T4's declared clock, not measured, and gives a frame 0.6 % shorter than the firmware's figure.",
+        "readout": 17,
+        "shutter_register": 24,
+        "clock_hz": 72000000
+      },
       "shutter": {
-        "basis": "X-S10 3.11 GPIO source table at 0x0172d7e4 maps shutter sensors 0x22 and 0x23 to bank 0 bit 3 and bank 10 bit 2, input 0x24 to bank 10 bit 8, and motor outputs 0x1d and 0x1e to bank 1 pins 0 and 1, as the X-T30 2.01 table does. The end-of-sequence check 0x0246a404 (adjustment 0x1e45a reads 1 in the emulator) wants 0x22 and 0x23 high and 0x24 low. Mode latch [1, 3], interrupt line 3, positions [(0,1), (1,1), (0,0)] and the 48000/1440000 tick timings are the X-T30 declaration's (borrowed from the X-T2), not measured on an X-S10. Without a shutter the strict boot posts ERR_FOCAL_PLANE_SHUTTER_ERROR (0x9032) from 0x0247db38 and REC shows TURN OFF THE CAMERA AND TURN ON AGAIN; with these inputs no shutter error is posted through the strict boot to the shooting screen (checked to 1.2 billion instructions).",
+        "basis": "X-S10 3.11 GPIO source table at 0x0172d7e4 maps shutter sensors 0x22 and 0x23 to bank 0 bit 3 and bank 10 bit 2, input 0x24 to bank 10 bit 8, and motor outputs 0x1d and 0x1e to bank 1 pins 0 and 1, as the X-T30 2.01 table does. The end-of-sequence check 0x0246a404 (adjustment 0x1e45a reads 1 in the emulator) wants 0x22 and 0x23 high and 0x24 low. Mode latch [1, 3], interrupt line 3 and the 48000/1440000 tick timings are the X-T30 declaration's (borrowed from the X-T2), not measured on an X-S10. The positions alternate both sensors low and both high: the X-S10 3.11 boot sequence and a still capture's sequence each turn the motor for 4 steps, and the end check must read both high after each. With the X-T30's three positions [(0,1), (1,1), (0,0)] the boot ended high but the capture ended at (0,1) after 8 more steps, so 0x0246a404 failed, the capture failure callback 0x02204d9c posted ERR_FOCAL_PLANE_SHUTTER_ERROR and REC showed TURN OFF THE CAMERA AND TURN ON AGAIN after every still capture. With two positions a still capture runs 4 steps and posts no error. The intermediate positions are inferred, not measured. Without a shutter the strict boot posts ERR_FOCAL_PLANE_SHUTTER_ERROR (0x9032) from 0x0247db38 and REC shows TURN OFF THE CAMERA AND TURN ON AGAIN; with these inputs no shutter error is posted through the strict boot to the shooting screen (checked to 1.2 billion instructions).",
         "line": 3,
         "mode": [
           1,
@@ -133,15 +152,11 @@
         "positions": [
           [
             false,
-            true
+            false
           ],
           [
             true,
             true
-          ],
-          [
-            false,
-            false
           ]
         ],
         "sensors": [
@@ -157,7 +172,7 @@
         "step_ticks": 1440000
       },
       "gpio_interrupts": {
-        "basis": "Emulated X-S10 3.11 enables GIC 167 and 168 on CPU 0. GPIO 0.0 and 0.1 are released high at reset. With the two active-low routes, stock scanner rows 4 (S1) and 5 (S2) follow half press, full press, and release. Verified in stock REC with virtual SDHC. Stabilizer ready pad 0.4 on two level-sensitive interrupt inputs, as on the X-T4: GIC 171 is asserted while the pad is low (the controller has booted after its reset release) and GIC 155 while it is high (the controller has answered the first frame of its link).",
+        "basis": "Emulated X-S10 3.11 enables GIC 167 and 168 on CPU 0. GPIO 0.0 and 0.1 are released high at reset. With the two active-low routes, stock scanner rows 4 (S1) and 5 (S2) follow half press, full press, and release. Verified in stock REC with virtual SDHC. Stabilizer ready pad 0.4 on two level-sensitive interrupt inputs, as on the X-T4: GIC 171 is asserted while the pad is low (the controller has booted after its reset release) and GIC 155 while it is high (the controller has answered the first frame of its link). Lens-ready pad 15.1 as on the X-T4: the X-S10 3.11 interrupt source table (0x015abe0c) is identical to the X-T4 2.12 table (0x015836bc) in its first 160 rows, including rows 0x6f to 0x72 that give GIC 166 for the pad high and GIC 182 for the pad low; the mount declares GIC 182 on its ready connection and this route is the pad-high line. The pad rests low and only a mounted lens drives it.",
         "routes": [
           {
             "port": 0,
@@ -182,6 +197,12 @@
             "pin": 1,
             "line": 168,
             "active_high": false
+          },
+          {
+            "port": 15,
+            "pin": 1,
+            "line": 166,
+            "active_high": true
           }
         ]
       },
@@ -641,18 +662,18 @@
           "basis": "Declared catalog input.",
           "level": "low",
           "power_checksum_registers": {
-            "basis": "Four-byte checksum transport; synthetic status inputs and a staged RTC that starts unset. Registers 2 and 14 read 0x0000 and 0x0011, physical service-mode samples stable over five seconds (register 14 with the headphone field clear); writes to register 2 refuse. One physical X-S10 3.11 SD startup with USB attached (2026-12-01), read passively at the stock callers without added transactions, supplied these values: register 25 read 0x0018 at the initializer and the status waiter, registers 37 and 38 read zero, and the status poller read register 3 as 0x01be and register 4 as 0x02c6. Each value was seen in that one startup and is declared as a constant input for the whole run; how they change over time is not modeled. Register 25 keeps its USB-attached value while the virtual USB cable input is low: the firmware tests its bits 0x30 for USB power status, as on the X-E4, and bit 0x08 is unexplained. The same startup read 0xffff from staging registers 29 and 30 at the initializer, declared as their initial value with staging readback, and the stock writes the retained control value again while the clock already holds it latched, which the clock accepts without a reload. Stored words initially read zero. Clock loads preserve retained validity. Control reads retain the load strobe through the declared set window, refuse the unresolved interval, then clear it. After fresh writes to every retained word, the declared validity update latches without a clock reload or persistence effect. Independent control operations and alarm enables refuse. Registers 42–45 hold the eight-byte profile header the stock loader reads; they initialize to zero as virtual inputs, as on the X-E4, and a generated user profile writes them.",
+            "alarm": {
+              "basis": "The stock power-off with a wake deadline (0x022ef4e8) writes register 25 = 0, stores the countdown in seconds in register 37, then writes register 25 = 1 before cutting power; startup (0x012b9770) and the alarm wake write register 25 = 0. Same registers as the X-E4. The physical alarm, its countdown and the wake are not measured; the peer keeps the armed countdown for the host and does not power the board on.",
+              "enable": 25,
+              "seconds": 37
+            },
+            "basis": "Four-byte checksum transport; synthetic status inputs and a staged RTC that starts unset. Registers 2 and 14 read 0x0000 and 0x0011, physical service-mode samples stable over five seconds (register 14 with the headphone field clear); writes to register 2 refuse. One physical X-S10 3.11 SD startup with USB attached (2026-12-01), read passively at the stock callers without added transactions, supplied these values: register 25 read 0x0018 at the initializer and the status waiter, registers 37 and 38 read zero, and the status poller read register 3 as 0x01be and register 4 as 0x02c6. Each value was seen in that one startup and is declared as a constant input for the whole run; how they change over time is not modeled. Register 25 keeps its USB-attached value while the virtual USB cable input is low: the firmware tests its bits 0x30 for USB power status, as on the X-E4, and bit 0x08 is unexplained. The same startup read 0xffff from staging registers 29 and 30 at the initializer, declared as their initial value with staging readback, and the stock writes the retained control value again while the clock already holds it latched, which the clock accepts without a reload. Stored words initially read zero. Clock loads preserve retained validity. Control reads retain the load strobe through the declared set window and read it clear after it. The window is declared, not measured: it ends right after the set interval because the stock reads it again at a time that scales with the execution clock (no read between 9720 and 5940000 ticks at one instruction per tick, one at 4663127 ticks at the declared 6). After fresh writes to every retained word, the declared validity update latches without a clock reload or persistence effect. Independent control operations refuse; register 25 writes control the declared wake alarm, and register 37, read as zero at startup, is its stored countdown. Registers 42–45 hold the eight-byte profile header the stock loader reads; they initialize to zero as virtual inputs, as on the X-E4, and a generated user profile writes them.",
             "chip_select": {
               "active_high": true,
               "pin": 5,
               "port": 12
             },
-            "disable_writes": [
-              {
-                "register": 25,
-                "value": 0
-              }
-            ],
+            "disable_writes": [],
             "inputs": {
               "0": 0,
               "14": 17,
@@ -672,6 +693,7 @@
               "0": 1024
             },
             "retained_registers": [
+              37,
               42,
               43,
               44,
@@ -689,20 +711,29 @@
               "stage_low": 29,
               "initial_staged_word": 65535,
               "strobe": {
-                "clear_from_ticks": 5940000,
+                "clear_from_ticks": 9721,
                 "mask": 512,
                 "set_through_ticks": 9720
               },
               "ticks_per_second": 54000000,
               "valid_mask": 2,
+              "retained_commit_group": [
+                42,
+                43,
+                44,
+                45
+              ],
               "stage_readback": true,
               "idempotent_retained_commit": true
             },
             "rules": {
-              "basis": "In the same startup the stock writes back register 14's value after reading it, and writes register 18 = 0x0097 before power-off (the X-E4 body keeps the same loader write as a retained word). Register 18 is plain storage here: no read of it before that write was observed, so such a read refuses. Neither write changes another register. The separate supply binding handles the accepted shutdown value.",
+              "basis": "In the same startup the stock writes back register 14's value after reading it, and writes register 18 = 0x0097 before power-off (the X-E4 body keeps the same loader write as a retained word). Register 18 is plain storage here: no read of it before that write was observed, so such a read refuses. Neither write changes another register. The separate supply binding handles the accepted shutdown value. Register 14's write-back carries the stock power monitor's own flags (0x01201b5c builds it from the value it read: bit 0x01 when register 4's 10-bit sample is at least 0xc9, bit 0x40 when register 3's cached sample >> 2 is below adjustment 0x19d2 or 0x19d3, bit 0x80 from its counter checks; 0x012017e8 clears 0x80 again) and writes it through 0x01201798. After the updater reflashes the sub-MCU the monitor restarts with its register-3 cache at zero and writes 0x0051 (observed in the emulated update). Those bits are admitted as writes that change nothing; what the controller does with them is not modeled.",
               "echo_input_writes": [
                 14
               ],
+              "echo_write_masks": {
+                "14": 193
+              },
               "stored_registers": [
                 18
               ]
@@ -713,8 +744,8 @@
           "basis": "Declared catalog input.",
           "level": "low",
           "stabilizer_link": {
-            "basis": "In-body stabilizer controller on SPI2, wired as on the X-T4: the X-S10 3.11 power-on routine 0x0122a710 drives the same pins (power outputs 0.12 and 1.14, reset 12.6, select 12.3 active low) and waits on ready pad 0.4. Link behaviour, frame format and the data-0 replies are the X-T4 declaration's, not measured on an X-S10. The boot delay is 5 ms at 54 MHz (declared, not measured) rather than the X-T4's 10 ms: the X-S10 sends its first frame about 505000 ticks after it releases reset, so a controller that is still booting then misses it (540000 refused the link; 270000 holds it through the shooting screen, and the stabilizer stays polled after the lens power cycle).",
-            "boot_ticks": 270000,
+            "basis": "In-body stabilizer controller on SPI2, wired as on the X-T4: the X-S10 3.11 power-on routine 0x0122a710 drives the same pins (power outputs 0.12 and 1.14, reset 12.6, select 12.3 active low) and waits on ready pad 0.4. Link behaviour, frame format and the data-0 replies are the X-T4 declaration's, not measured on an X-S10. The boot delay is about 0.74 ms at 54 MHz (declared, not measured) rather than the X-T4's 10 ms: at one instruction per tick the X-S10 sends its first frame about 505000 ticks after it releases reset (540000 refused the link; 270000 held it), and at the declared 6 instructions per tick that becomes about 84000 ticks, so a controller still booting then misses the frame. 40000 keeps the same margin; it holds the link through the shooting screen and the menu, and the stabilizer stays polled after the lens power cycle.",
+            "boot_ticks": 40000,
             "power": [
               {
                 "pin": 12,
@@ -728,6 +759,22 @@
             "ready": {
               "pin": 4,
               "port": 0
+            },
+            "loader": {
+              "basis": "Virtual, unmeasured peer for the stabilizer's block loader, read from the X-S10 3.11 updater; no X-S10 stabilizer was observed. The BIS reflash (writer 0x021a0190) reads the adjustments with link command 0xc0 data 4 (0x01223abc) and 2048-byte read packets (0x01227388, sum checked in 0x01225440; loop 0x012190f8, 8 blocks of type 4), programs the image after start command 0xa0 (0x012235c8) and the block-count frames 0x18/0xc8/0xc9 (0x01224c04: count, log2 size 11, sum flag, address), with write packets (0x01227288, the 'Z' 0x5a acknowledgement checked in 0x01226098) whose two-byte reply status names the next block (0x021b44c4 loop, 0xffff then 0xff00), then writes the merged adjustments the same way (0x021b7260). The image goes to 0x10000 (0x185 blocks) and the adjustments to 0xa4000 (8 blocks), both seen as 0x01224c04 arguments in the emulated update; read selector 4 is mapped to 0xa4000 because that is where the updater writes the 0x4000 bytes it read (inferred). Unwritten blocks read 0xff (the firmware merged them without a check). The programmer powers the controller with reset 12.6 high and waits on ready pad 0.4 (callback 0x021b33fc, irq 0x8a handler 0x01222548), so boot_ticks (10 ms, the X-T4 link boot delay) is when the loader starts. busy_ticks (1 ms) is declared, not measured; the firmware waits for each ready edge with timeout 5000 (0x012a58d8).",
+              "block_bytes": 2048,
+              "boot_ticks": 540000,
+              "busy_ticks": 54000,
+              "erased": 255,
+              "read_command": 192,
+              "read_regions": {
+                "4": 671744
+              },
+              "write_commands": [
+                24,
+                200,
+                201
+              ]
             },
             "reset": {
               "pin": 6,
@@ -1060,7 +1107,26 @@
       "thermal-0",
       "thermal-10",
       "thermal-11"
-    ]
+    ],
+    "xp4_lens_mount": {
+      "controller_id": "spi0",
+      "detect_connection_id": "xs10-lens-detect",
+      "sense_connection_ids": [
+        "xs10-lens-sense-0",
+        "xs10-lens-sense-1",
+        "xs10-lens-sense-2",
+        "xs10-lens-sense-3"
+      ],
+      "supply_connection_ids": [
+        "xs10-lens-supply-0",
+        "xs10-lens-supply-1"
+      ],
+      "ready_connection_id": "xs10-lens-ready",
+      "lens_part_id": "xf16-80-lens",
+      "mounted": true,
+      "miso_high": true,
+      "supply_data_only": true
+    }
   },
   "power_supply": {
     "resource": "power-controller",
@@ -1196,6 +1262,24 @@
       ]
     },
     {
+      "id": "controls-gpio-0-14",
+      "kind": "control",
+      "signals": [
+        {
+          "kind": "gpio",
+          "port": 0,
+          "pin": 14,
+          "active_level": false
+        }
+      ],
+      "evidence": {
+        "kind": "located",
+        "firmware_ids": [
+          "xs10-311"
+        ]
+      }
+    },
+    {
       "id": "controls-gpio-8-5",
       "kind": "control",
       "signals": [
@@ -1248,12 +1332,138 @@
           "channel": 9
         }
       ]
+    },
+    {
+      "id": "xs10-lens-detect",
+      "kind": "lens",
+      "signals": [
+        {
+          "kind": "gpio",
+          "port": 0,
+          "pin": 11,
+          "active_level": false
+        }
+      ],
+      "evidence": {
+        "kind": "stand-in"
+      }
+    },
+    {
+      "id": "xs10-lens-supply-0",
+      "kind": "lens",
+      "signals": [
+        {
+          "kind": "gpio",
+          "port": 1,
+          "pin": 12,
+          "active_level": true
+        }
+      ],
+      "evidence": {
+        "kind": "stand-in"
+      }
+    },
+    {
+      "id": "xs10-lens-supply-1",
+      "kind": "lens",
+      "signals": [
+        {
+          "kind": "gpio",
+          "port": 1,
+          "pin": 13,
+          "active_level": true
+        }
+      ],
+      "evidence": {
+        "kind": "stand-in"
+      }
+    },
+    {
+      "id": "xs10-lens-sense-0",
+      "kind": "lens",
+      "signals": [
+        {
+          "kind": "gpio",
+          "port": 11,
+          "pin": 0,
+          "active_level": true
+        }
+      ],
+      "evidence": {
+        "kind": "stand-in"
+      }
+    },
+    {
+      "id": "xs10-lens-sense-1",
+      "kind": "lens",
+      "signals": [
+        {
+          "kind": "gpio",
+          "port": 11,
+          "pin": 1,
+          "active_level": false
+        }
+      ],
+      "evidence": {
+        "kind": "stand-in"
+      }
+    },
+    {
+      "id": "xs10-lens-sense-2",
+      "kind": "lens",
+      "signals": [
+        {
+          "kind": "gpio",
+          "port": 11,
+          "pin": 2,
+          "active_level": true
+        }
+      ],
+      "evidence": {
+        "kind": "stand-in"
+      }
+    },
+    {
+      "id": "xs10-lens-sense-3",
+      "kind": "lens",
+      "signals": [
+        {
+          "kind": "gpio",
+          "port": 15,
+          "pin": 0,
+          "active_level": true
+        }
+      ],
+      "evidence": {
+        "kind": "stand-in"
+      }
+    },
+    {
+      "id": "xs10-lens-ready",
+      "kind": "lens",
+      "signals": [
+        {
+          "kind": "gpio",
+          "port": 15,
+          "pin": 1,
+          "active_level": false
+        },
+        {
+          "kind": "interrupt",
+          "controller_id": "gic-distributor",
+          "line": 182
+        }
+      ],
+      "evidence": {
+        "kind": "stand-in"
+      }
     }
   ],
   "parts": [
     "xs10-serial-nor",
     "xs10-power-registers",
-    "xt3-image-sensor"
+    "xt3-image-sensor",
+    "xf16-80-lens"
   ],
   "wiring": [
     {

@@ -821,6 +821,28 @@
               "module": {
                 "firmware_bytes": 136640,
                 "mt5931": {
+                  "capability_reply": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ],
                   "mac_address": [
                     2,
                     0,
@@ -3541,7 +3563,7 @@
             0,
             62
           ],
-          "dma_ticks": 1000,
+          "dma_ticks": 153600,
           "height": 3362,
           "period_ticks": 1200000,
           "width": 4992

@@ -4,7 +4,7 @@
 //! lens identity and optics. A captured lens carries the real files instead.
 use super::{
     Axis, CATALOG_BLOCK_BYTES, Description, IDENTIFICATION_BYTES, Identity, Motion, NOMINAL_F,
-    Optics, ReadCatalog, Source, thirds,
+    Optics, Protocol, ReadCatalog, Source, thirds,
 };
 use std::path::Path;
 
@@ -45,9 +45,9 @@ pub(super) fn generate(
     identity: &Identity,
     optics: &Optics,
     motion: &Motion,
-    id: &str,
     name: &str,
 ) -> Result<(Vec<u8>, Option<Vec<u8>>, Vec<ReadCatalog>), String> {
+    let protocol = identity.protocol.as_ref().map(protocol_bytes).transpose()?;
     let identity = GeneratedIdentity {
         model: name,
         code: ascii::<8>(&identity.model_code, "model code")?,
@@ -70,35 +70,27 @@ pub(super) fn generate(
         zoom_steps: identity.zoom_steps.clamp(1, 100),
     };
     let mut identification = record(&identity);
-    let command_bitmap: &[u8] = if id == "xf16-80-lens" {
-        // The XP4 lens manager reads the name starting at byte 0x10 and
-        // expects the XF16-80 protocol revision and feature flags.
+    let mut command_families: &[u8] = &[];
+    if let Some((revision, families)) = &protocol {
+        // A current lens names itself at +0x10 (the XP4 lens manager reads
+        // it there) and reports its revisions and protocol version.
         identification[0x10..0x50].fill(0);
         let name = identity.model.as_bytes();
-        identification[0x10..0x10 + name.len()].copy_from_slice(name);
-        identification[0x5a..0x68].copy_from_slice(&[
-            0x01, 0x48, 0x01, 0x21, 0x02, 0x70, 0x02, 0x71, 0x02, 0x71, 0x89, 0x01, 0x22, 0,
-        ]);
+        let n = name.len().min(0x40);
+        identification[0x10..0x10 + n].copy_from_slice(&name[..n]);
+        identification[0x5a..0x68].copy_from_slice(revision);
         identification[IDENTIFICATION_BYTES - 1] = identification[..IDENTIFICATION_BYTES - 1]
             .iter()
             .fold(0u8, |sum, byte| sum.wrapping_sub(*byte));
-        // Supported command families read by the XP4 lens manager.
-        &[
-            0x01, 0x80, 0x7c, 0x83, 0xd7, 0x01, 0x07, 0x80, 0x01, 0x00, 0x71, 0x01, 0x07, 0x00,
-            0x25, 0x01, 0x07, 0x00, 0x00, 0x00, 0x03, 0x03, 0x00, 0x00, 0x01, 0x03, 0x00, 0x00,
-            0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0xff, 0x07, 0x3f, 0x00, 0x00, 0x00, 0x00, 0x00,
-            0x1f, 0x00, 0x01, 0x00, 0x38, 0x00, 0xff, 0x03,
-        ]
-    } else {
-        &[]
-    };
+        command_families = families;
+    }
     Ok((
         identification,
         Some(extended_record()),
         vec![ReadCatalog {
             selector: 6,
             attributes: 0,
-            data: identity.lens_data(command_bitmap),
+            data: identity.lens_data(command_families),
         }],
     ))
 }
@@ -116,7 +108,6 @@ pub fn write_generated_records(description: &Description, directory: &Path) -> R
         identity,
         &description.optics,
         &description.motion,
-        &description.id,
         &description.name,
     )?;
     std::fs::create_dir_all(directory).map_err(|error| error.to_string())?;
@@ -141,6 +132,33 @@ pub fn write_generated_records(description: &Description, directory: &Path) -> R
     Ok(())
 }
 
+/// The command families bitmap at lens data 0x7200bf, as the captured
+/// XF23mmF1.4 R and the XF16-80 records give it.
+const COMMAND_FAMILY_BYTES: usize = 50;
+
+/// A declared protocol's record revision (14 bytes) and command families.
+fn protocol_bytes(protocol: &Protocol) -> Result<([u8; 14], Vec<u8>), String> {
+    let hex = |text: &str, field: &str| -> Result<Vec<u8>, String> {
+        if !text.len().is_multiple_of(2) || !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err(format!("lens protocol {field} must be hex bytes"));
+        }
+        Ok((0..text.len())
+            .step_by(2)
+            .map(|at| u8::from_str_radix(&text[at..at + 2], 16).unwrap())
+            .collect())
+    };
+    let revision: [u8; 14] = hex(&protocol.record_revision, "record revision")?
+        .try_into()
+        .map_err(|_| "lens protocol record revision must be 14 bytes".to_string())?;
+    let families = hex(&protocol.command_families, "command families")?;
+    if families.len() != COMMAND_FAMILY_BYTES {
+        return Err(format!(
+            "lens protocol command families must be {COMMAND_FAMILY_BYTES} bytes"
+        ));
+    }
+    Ok((revision, families))
+}
+
 fn record(identity: &GeneratedIdentity<'_>) -> Vec<u8> {
     let mut r = vec![0u8; IDENTIFICATION_BYTES];
     let mut put = |offset: usize, value: u16| {
@@ -161,7 +179,11 @@ fn record(identity: &GeneratedIdentity<'_>) -> Vec<u8> {
     r[0x48] = u8::from(identity.ois) | (u8::from(identity.aperture_ring) << 1);
     r[0x62] = 1; // protocol version 1.00 (table 0x1971540 row 0)
     r[0x63] = 0;
-    r[0x64] = 0;
+    // Bit 1: the body sets the aperture, as for a lens without an aperture
+    // ring. The X-E2 4.11 reads it at lens attach (0x009673c8) and, set,
+    // gives the rear command dial the aperture; the captured XF23mmF1.4 R,
+    // which has a ring, clears it.
+    r[0x64] = if identity.aperture_ring { 0 } else { 0x02 };
     r[0x65] = 0x02; // extended record present
     let name = identity.model.as_bytes();
     let n = name.len().min(32);
@@ -179,6 +201,17 @@ fn extended_record() -> Vec<u8> {
     r[0] = 1;
     r[IDENTIFICATION_BYTES - 1] = 0xff;
     r
+}
+
+/// The 35 mm-equivalent focal lengths of an APS-C body, in 0.1 mm, for
+/// optical focal lengths in 0.1 mm: 1.5 times the focal length, to the
+/// nearest whole millimeter, halves up. A captured XF23mm F1.4 R record holds
+/// 230 in its optical table (0x722134) and 350 in this one (0x7221fd).
+fn equivalent_35mm(focal: &[u16]) -> Vec<u16> {
+    focal
+        .iter()
+        .map(|&f| ((u32::from(f) * 3 + 10) / 20 * 10).min(u32::from(u16::MAX)) as u16)
+        .collect()
 }
 
 impl GeneratedIdentity<'_> {
@@ -234,7 +267,7 @@ impl GeneratedIdentity<'_> {
         let zoom: Vec<(u16, u8)> = (0..steps).map(|z| self.zoom_step(z)).collect();
         let focal: Vec<u16> = zoom.iter().map(|(f, _)| *f).collect();
         put(0x722134, &le(&focal));
-        put(0x7221fd, &le(&focal));
+        put(0x7221fd, &le(&equivalent_35mm(&focal)));
         put(
             0x7222c8,
             &zoom
@@ -306,7 +339,6 @@ impl GeneratedIdentity<'_> {
         put(0x7215a6, &le(&[fastest, fastest]));
         put(0x721213, &[steps as u8]);
         put(0x722640, &le(&[1000]));
-        put(0x722643, &le(&vec![(span / 20).max(1) as u16; steps]));
         let near_units = f64::from(offsets[2].max(1));
         let closest_mm = f64::from(self.closest_cm) * 10.;
         let curve: Vec<u16> = zoom
@@ -321,6 +353,28 @@ impl GeneratedIdentity<'_> {
             })
             .collect();
         put(0x731b00, &le(&curve));
+        let step = (span / 20).max(1);
+        put(0x722643, &le(&vec![step as u16; steps]));
+        // The focus distance table the X-Processor 4 bodies build their
+        // distance-to-position rows from: per zoom step, 19 subject distances
+        // in millimeters, one for each focus position step * k (k = 1..19),
+        // after the infinity point at position 0. The focus extension of a
+        // thin lens, f^2 / (d - f), is taken as proportional to the position,
+        // reaching the closest focus at the last point, so the distances fall
+        // from the far end to the closest focus at every focal length.
+        let distances: Vec<u16> = zoom
+            .iter()
+            .flat_map(|(focal, _)| {
+                let f = f64::from(*focal) / 10.;
+                let near = closest_mm.max(2. * f);
+                (1..=19u32).map(move |k| {
+                    (f + (near - f) * 19. / f64::from(k))
+                        .round()
+                        .clamp(1., 65_534.) as u16
+                })
+            })
+            .collect();
+        put(0x72b100, &le(&distances));
         let grid: Vec<u16> = (1..=6u32).map(|k| (span * k / 6) as u16).collect();
         put(0x72c000, &le(&grid.repeat(steps)));
         // The X-T5 requires the 0xaa55 marker at +0x47 of the first of the

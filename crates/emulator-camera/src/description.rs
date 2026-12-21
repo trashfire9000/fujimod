@@ -125,6 +125,7 @@ pub fn request(camera: &CameraDescription, base: &Path) -> Result<Request, Strin
                     })
             })
             .collect::<Result<_, _>>()?,
+        data_cache_timing: camera.data_cache_timing,
         settings: camera.settings.clone(),
         clock_seconds_2000: camera.date.as_deref().map(clock_seconds).transpose()?,
         scene: camera.scene.as_deref().map(path),
@@ -320,6 +321,18 @@ mod tests {
             request(&none, base).unwrap().firmware,
             FirmwareChoice::Empty
         );
+    }
+
+    #[test]
+    fn data_cache_timing_is_off_unless_asked_for() {
+        let described = |camera: serde_json::Value| {
+            let camera: CameraDescription = serde_json::from_value(camera).unwrap();
+            request(&camera, Path::new(".")).unwrap().data_cache_timing
+        };
+        assert!(!described(serde_json::json!({"body": "x70"})));
+        assert!(described(
+            serde_json::json!({"body": "x70", "data_cache_timing": true})
+        ));
     }
 
     #[test]

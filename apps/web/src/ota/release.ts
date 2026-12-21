@@ -1,4 +1,4 @@
-/** A camera's OTA release (`/ota/<FIRMWARE>/latest.json`) and its content-addressed store files. */
+/** A camera's OTA release manifest (`<FIRMWARE>-latest.json`) and its content-addressed store files. */
 export interface OtaFile {
   sha256: string;
   size: number;
@@ -22,6 +22,30 @@ const layerPath = (path: string) =>
 /** A firmware's release identity: the firmware id in upper case. */
 export function sdBootV2Firmware(id: string) {
   return id.toUpperCase();
+}
+
+/** The owning release tag for a camera identity, from `firmwareTags` keyed by catalog firmware ID. */
+export function sdBootV2ReleaseTag(
+  firmwareTags: Readonly<Record<string, string>> | undefined,
+  camera: string,
+): string | undefined {
+  if (firmwareTags === undefined) return;
+  const identity = sdBootV2Firmware(camera);
+  return Object.entries(firmwareTags).find(([id]) => sdBootV2Firmware(id) === identity)?.[1];
+}
+
+/** The `/releases/<tag>/` base of a camera's own release, falling back to `assetBase`. */
+export function sdBootV2AssetBase(
+  release: {
+    assetBase: string;
+    firmwareTags?: Readonly<Record<string, string>>;
+    releaseBases?: Readonly<Record<string, string>>;
+  },
+  camera: string,
+): string {
+  const tag = sdBootV2ReleaseTag(release.firmwareTags, camera);
+  const base = tag === undefined ? undefined : release.releaseBases?.[tag];
+  return base ?? release.assetBase;
 }
 
 /**

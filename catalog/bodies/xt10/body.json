@@ -765,10 +765,6 @@
               {
                 "base": 4294246444,
                 "size": 2
-              },
-              {
-                "base": 4294250540,
-                "size": 2
               }
             ],
             "model": {
@@ -777,12 +773,71 @@
                 [
                   4294246444,
                   2
-                ],
-                [
-                  4294250540,
-                  2
                 ]
               ]
+            }
+          },
+          {
+            "boot_entries": [
+              "rom",
+              "loader"
+            ],
+            "dependencies": [],
+            "name": "sdio",
+            "windows": [
+              {
+                "base": 4294250496,
+                "size": 64
+              },
+              {
+                "base": 4294250752,
+                "size": 8
+              }
+            ],
+            "model": {
+              "kind": "sdio-host",
+              "irq": {
+                "Core": {
+                  "core": 0,
+                  "line": 79
+                }
+              },
+              "module": {
+                "firmware_bytes": 136640,
+                "mt5931": {
+                  "capability_reply": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ],
+                  "mac_address": [
+                    2,
+                    0,
+                    0,
+                    0,
+                    0,
+                    1
+                  ]
+                },
+                "protocol": "mt5931"
+              }
             }
           },
           {
@@ -1122,14 +1177,39 @@
               {
                 "base": 4294459392,
                 "size": 32
+              }
+            ],
+            "model": {
+              "kind": "power",
+              "gpio": "serial_gpio"
+            }
+          },
+          {
+            "boot_entries": [
+              "rom",
+              "loader"
+            ],
+            "dependencies": [
+              "serial_gpio",
+              "irq0"
+            ],
+            "name": "lens",
+            "windows": [
+              {
+                "base": 4293927040,
+                "size": 64
+              },
+              {
+                "base": 4293927104,
+                "size": 64
               },
               {
                 "base": 4294205568,
                 "size": 16
               },
               {
-                "base": 4293927040,
-                "size": 64
+                "base": 4294459520,
+                "size": 36
               },
               {
                 "base": 4294542592,
@@ -1137,8 +1217,103 @@
               }
             ],
             "model": {
-              "kind": "power",
-              "gpio": "serial_gpio"
+              "kind": "x-mount-lens",
+              "transport": {
+                "serial_base": 4294459520,
+                "dma_base": 4293926912,
+                "routing_base": 4294542592,
+                "channels": [
+                  2,
+                  3
+                ],
+                "transmit_request": 9,
+                "receive_request": 8,
+                "frame_ticks": 64,
+                "irq_targets": [
+                  [
+                    2,
+                    0,
+                    93
+                  ],
+                  [
+                    3,
+                    0,
+                    94
+                  ]
+                ],
+                "uart": {
+                  "base": 4294205568,
+                  "transmit_request": 18,
+                  "byte_ticks": 4
+                }
+              },
+              "pins": {
+                "supplies": [
+                  {
+                    "pin": {
+                      "pin": 14,
+                      "port": 2
+                    },
+                    "mux": 0
+                  },
+                  {
+                    "pin": {
+                      "pin": 15,
+                      "port": 2
+                    },
+                    "mux": 0
+                  }
+                ],
+                "ready": {
+                  "pin": {
+                    "pin": 7,
+                    "port": 0
+                  },
+                  "mux": 1
+                },
+                "ready_line": 15,
+                "clock": {
+                  "pin": {
+                    "pin": 8,
+                    "port": 13
+                  },
+                  "mux": 1
+                },
+                "transmit": {
+                  "pin": {
+                    "pin": 2,
+                    "port": 13
+                  },
+                  "mux": 1
+                },
+                "receive": {
+                  "pin": {
+                    "pin": 5,
+                    "port": 13
+                  },
+                  "mux": 1
+                },
+                "contacts": [
+                  {
+                    "pin": {
+                      "pin": 8,
+                      "port": 13
+                    },
+                    "high": true
+                  },
+                  {
+                    "pin": {
+                      "pin": 5,
+                      "port": 13
+                    },
+                    "high": true
+                  }
+                ]
+              },
+              "gpio": "serial_gpio",
+              "controllers": [
+                "irq0"
+              ]
             }
           },
           {
@@ -1739,6 +1914,36 @@
                 }
               ]
             }
+          },
+          {
+            "boot_entries": [
+              "rom",
+              "loader"
+            ],
+            "dependencies": [
+              "serial_gpio"
+            ],
+            "name": "encoder_command_dial",
+            "windows": [],
+            "model": {
+              "kind": "encoder",
+              "gpio": "serial_gpio"
+            }
+          },
+          {
+            "boot_entries": [
+              "rom",
+              "loader"
+            ],
+            "dependencies": [
+              "serial_gpio"
+            ],
+            "name": "encoder_front_command_dial",
+            "windows": [],
+            "model": {
+              "kind": "encoder",
+              "gpio": "serial_gpio"
+            }
           }
         ],
         "schema": 1,
@@ -1879,6 +2084,21 @@
             {
               "port": 3,
               "pin": 9
+            }
+          ],
+          "phase_ticks": 120000,
+          "rest_phase": 3
+        },
+        "encoder_front_command_dial": {
+          "kind": "encoder",
+          "pins": [
+            {
+              "port": 3,
+              "pin": 13
+            },
+            {
+              "port": 3,
+              "pin": 14
             }
           ],
           "phase_ticks": 120000,
@@ -2098,6 +2318,13 @@
         },
         "sd_clocks": {
           "kind": "sdhci-clocks"
+        },
+        "sdio": {
+          "kind": "sdio-host",
+          "transfer_ticks": 100,
+          "clock_ticks": 2,
+          "rca": 4660,
+          "ram_bytes": 536870912
         },
         "serial_audio_transmitter": {
           "kind": "serial-audio-transmitter",
@@ -3120,6 +3347,15 @@
       ]
     },
     {
+      "id": "lens-aperture-ring",
+      "kind": "lens",
+      "signals": [
+        {
+          "kind": "lens_aperture_ring"
+        }
+      ]
+    },
+    {
       "id": "controls-gpio-0-3",
       "kind": "control",
       "signals": [
@@ -3210,6 +3446,42 @@
         {
           "kind": "adc",
           "channel": 9
+        }
+      ]
+    },
+    {
+      "id": "controls-encoder-3-8-3-9",
+      "kind": "control",
+      "signals": [
+        {
+          "kind": "gpio",
+          "port": 3,
+          "pin": 8,
+          "active_level": true
+        },
+        {
+          "kind": "gpio",
+          "port": 3,
+          "pin": 9,
+          "active_level": true
+        }
+      ]
+    },
+    {
+      "id": "controls-encoder-3-13-3-14",
+      "kind": "control",
+      "signals": [
+        {
+          "kind": "gpio",
+          "port": 3,
+          "pin": 13,
+          "active_level": true
+        },
+        {
+          "kind": "gpio",
+          "port": 3,
+          "pin": 14,
+          "active_level": true
         }
       ]
     },

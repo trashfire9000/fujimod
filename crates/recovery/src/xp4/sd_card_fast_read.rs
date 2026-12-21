@@ -15,10 +15,10 @@
 //! the I-cache off and continues in `ffinit_enter_ram`.
 //!
 //! The program sits at file offset 0x2000, between the DDR setup code and its
-//! stack (code end + 0x400) and the template at 0x4000, so FFINIT keeps its
-//! length. An X-T3 (5.11) booted a packed FFBOOT with the bound stage in about
-//! 5 s to live view, instead of about 35 s to the green LED with the boot ROM
-//! read (2026-11-10).
+//! stack (code end + 0x400) and the zero-ranges stage's reservation at 0x3f00
+//! below the template at 0x4000, so FFINIT keeps its length. An X-T3 (5.11)
+//! booted a packed FFBOOT with the bound stage in about 5 s to live view,
+//! instead of about 35 s to the green LED with the boot ROM read (2026-11-10).
 //!
 //! The program's read plan follows the fast loader of xt3-cfw
 //! (https://github.com/johnborillo/xt3-cfw), distributed under this notice:
@@ -179,7 +179,8 @@ pub fn install(
 ) -> Result<Placement> {
     let placed = placement(base)?;
     require(
-        code_size + DDR_SETUP_STACK <= OFFSET && OFFSET + PROGRAM.len() <= TEMPLATE,
+        code_size + DDR_SETUP_STACK <= OFFSET
+            && OFFSET + PROGRAM.len() <= super::zero_ranges::OFFSET,
         "SD card fast read does not fit FFINIT's zero gap",
     )?;
     require(
@@ -303,7 +304,7 @@ pub fn bind_packed_stage(output: &mut [u8], base: u32, stage: &PackedStage) -> R
 }
 
 /// ARM `b` or `bl` at `site` to `target`.
-fn branch(site: u32, target: u32, link: bool) -> Result<u32> {
+pub(super) fn branch(site: u32, target: u32, link: bool) -> Result<u32> {
     let delta = i64::from(target) - i64::from(site) - 8;
     require(
         delta % 4 == 0 && (-(1 << 25)..(1 << 25)).contains(&delta),
@@ -313,7 +314,7 @@ fn branch(site: u32, target: u32, link: bool) -> Result<u32> {
 }
 
 /// File offset of the one `b`/`bl` to `target` inside `function`.
-fn branch_site(
+pub(super) fn branch_site(
     output: &[u8],
     base: u32,
     function: &Range<u32>,

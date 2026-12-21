@@ -13,9 +13,13 @@ struct State {
     pending: bool,
     frames: u64,
 }
-/// The frames a MOVDC output follows: given a tick, the end of the first source frame after it,
-/// or `None` while the source has no such clock (then the output keeps its stand-in period).
+/// The frames a MOVDC output follows: given a tick, the end of the first source frame that ends
+/// after it, or `None` while the source has no frame clock (then the output keeps its stand-in
+/// period).
 pub type FrameSource = std::sync::Arc<dyn Fn(u64) -> Option<u64> + Send + Sync>;
+/// Given a tick, the start of the last source frame that started at or before it, or `None`
+/// while the source has no frame clock ([`Movdc::with_frame_start`]).
+pub type FrameStart = std::sync::Arc<dyn Fn(u64) -> Option<u64> + Send + Sync>;
 pub struct Movdc {
     base: u64,
     irq: u32,
@@ -26,6 +30,8 @@ pub struct Movdc {
     packed10: bool,
     /// See [`Movdc::with_frame_source`]; construction input, not state.
     frame_source: Option<FrameSource>,
+    /// See [`Movdc::with_frame_start`]; construction input, not state.
+    frame_start: Option<FrameStart>,
     state: State,
 }
 impl Movdc {
@@ -52,6 +58,7 @@ impl Movdc {
             luma,
             packed10: false,
             frame_source: None,
+            frame_start: None,
             state: State {
                 regs: vec![0; 0x10c / 4],
                 ..State::default()
@@ -79,11 +86,48 @@ impl Movdc {
             None => after.checked_add(self.period_ticks),
         }
     }
+    /// The tick the first frame of an output started at `now` completes. The source frame being
+    /// read out at `now` began before the output ran, so the output's first frame is the source
+    /// frame after it: it completes one tick after the second source frame end after `now`.
+    /// X-S10 3.11 camera, movie standby at 59.94P: the 3A task, which starts MOVDC1 within a
+    /// sensor frame, counts two sensor end-of-frame interrupts (GIC 100, 0x031c156c = 2) before
+    /// the first MOVDC1 completion reaches its frame callback (0x031c1570 = 1).
+    ///
+    /// With the source's frame starts ([`Movdc::with_frame_start`]) the output takes its run
+    /// bit at each source frame's start: started between two source frames, its first frame is
+    /// the next one.
+    fn first_frame(&self, now: u64) -> Option<u64> {
+        match self.frame_source.as_ref().and_then(|source| source(now)) {
+            Some(end) if !self.started_by(end, now) => end.checked_add(1),
+            Some(end) => self.next_frame(end),
+            None => now.checked_add(self.period_ticks),
+        }
+    }
+    /// Whether the source frame that ends at `end` had started by `now`. Without the source's
+    /// frame starts every frame counts as started.
+    fn started_by(&self, end: u64, now: u64) -> bool {
+        self.frame_start
+            .as_ref()
+            .is_none_or(|start| start(end).is_none_or(|start| start <= now))
+    }
+    /// Whether a stop at `now` leaves the pending frame to complete: with the source's frame
+    /// starts, the output took its run bit at the start of the source frame it processes.
+    fn frame_in_progress(&self, now: u64) -> bool {
+        self.frame_start.is_some()
+            && self.state.reset_deadline.is_none()
+            && self
+                .state
+                .frame_deadline
+                .and_then(|deadline| deadline.checked_sub(1))
+                .is_some_and(|end| self.started_by(end, now))
+    }
     fn arm(&mut self, cx: &mut Cx<'_>) {
         if !self.active() {
-            self.state.frame_deadline = None;
+            if !self.frame_in_progress(cx.now()) {
+                self.state.frame_deadline = None;
+            }
         } else if self.state.frame_deadline.is_none() {
-            self.state.frame_deadline = self.next_frame(cx.now());
+            self.state.frame_deadline = self.first_frame(cx.now());
             if self.state.frame_deadline.is_none() {
                 cx.fail("XP4 MOVDC deadline overflow");
             }
@@ -244,7 +288,8 @@ impl Movdc {
     }
     /// Complete each frame just after a frame of `source` ends instead of on the stand-in
     /// clock, while the source has a frame clock. The output processes the source's frames,
-    /// so none completes before the source frame it holds has been read out. X-T4 2.12 4K
+    /// so none completes before the source frame it holds has been read out, and an output
+    /// started within a source frame takes the next one ([`Movdc::first_frame`]). X-T4 2.12 4K
     /// recording relies on that order: after the record start (frame state 0xd) the first
     /// MOVDC1 completion arms a callback whose message moves the state on (0xe), and the
     /// sensor's first end-of-frame interrupt in that state must come before it, or the sound
@@ -252,6 +297,22 @@ impl Movdc {
     /// camera. How long processing takes is not modelled (one tick).
     pub fn with_frame_source(mut self, source: FrameSource) -> Self {
         self.frame_source = Some(source);
+        self
+    }
+    /// Take the run bit at each source frame's start, given the start of the last source frame
+    /// at or before a tick. An output started between two source frames processes the next
+    /// one ([`Movdc::first_frame`]), and a stop (`+04 = 0`) after a frame's start lets the
+    /// frame complete; no later frame does. Without it an output always skips to the frame
+    /// after the next end and a stop drops the pending frame.
+    ///
+    /// X-S10 3.11, opening the menu: the 3A task starts MOVDC0/1 (0x02303d60, done bits
+    /// 0x200/0x400 at 0x02de1a34) about 100k ticks after a sensor frame's end. The batch at the
+    /// next frame's start pauses every running output (0x023084ac → 0x011b61ec writes
+    /// `+04 = 0`), and the camera stays paused while the menu is open. In that mode the task
+    /// moves on only from the outputs' completion (0x024c43f4 → 0x024c9acc → message 0x160c),
+    /// so that frame completes.
+    pub fn with_frame_start(mut self, start: FrameStart) -> Self {
+        self.frame_start = Some(start);
         self
     }
     /// Also accept output format 1 (`+08 = 0x101`), which X-T3 5.11 programs
@@ -879,9 +940,9 @@ mod tests {
     }
     #[test]
     fn frames_follow_a_source_frame_clock_once_it_has_one() {
-        // A source whose frames end at 40, 80, 120, ... and that has no frame clock before 40.
+        // A source whose frames end at 50, 90, 130, ... and that has no frame clock before 40.
         let source: FrameSource =
-            std::sync::Arc::new(|after: u64| (after >= 40).then(|| (after / 40 + 1) * 40));
+            std::sync::Arc::new(|after: u64| (after >= 40).then(|| (after + 30) / 40 * 40 + 10));
         let (d, mut h) = setup(0x1000, 0x10030002);
         let mut d = d.with_frame_source(source);
         let mut at = |d: &mut Movdc, now: u64| {
@@ -892,9 +953,71 @@ mod tests {
         // No source clock yet: the stand-in period.
         assert_eq!(at(&mut d, 33), Some(53));
         // Then each frame completes one tick after the source frame it processes.
-        assert_eq!(at(&mut d, 53), Some(81));
-        assert_eq!(at(&mut d, 81), Some(121));
+        assert_eq!(at(&mut d, 53), Some(91));
+        assert_eq!(at(&mut d, 91), Some(131));
         assert_eq!(d.state.frames, 3);
+    }
+    #[test]
+    fn an_output_started_within_a_source_frame_takes_the_next_one() {
+        // A source whose frames end at 50, 90, 130, ...
+        let source: FrameSource =
+            std::sync::Arc::new(|after: u64| Some((after + 30) / 40 * 40 + 10));
+        let (d, mut h) = setup(0x1000, 0x10030002);
+        let mut d = d.with_frame_source(source);
+        // Started at 30, within the frame that ends at 50: its first frame is the one ending at
+        // 90, and each later one follows the frame before.
+        h.now = 30;
+        put(&mut d, &mut h, 0x1000, 4, 0);
+        put(&mut d, &mut h, 0x1000, 4, 1);
+        assert_eq!(d.next_deadline(30), Some(91));
+        h.now = 91;
+        d.advance(&mut Cx::new(&mut h, 0, 0x1000, 0));
+        assert_eq!(d.state.frames, 1);
+        assert_eq!(d.next_deadline(91), Some(131));
+        // Stopped and started again within a frame (at 100): the frame ending at 130 is skipped.
+        h.now = 100;
+        put(&mut d, &mut h, 0x1000, 4, 0);
+        put(&mut d, &mut h, 0x1000, 4, 1);
+        assert_eq!(d.next_deadline(100), Some(171));
+    }
+    #[test]
+    fn with_frame_starts_the_run_bit_is_taken_at_each_source_frame_start() {
+        // A source whose frames start at 20, 60, 100, ... and end at 50, 90, 130, ...
+        let ends: FrameSource = std::sync::Arc::new(|after: u64| Some((after + 30) / 40 * 40 + 10));
+        let starts: FrameStart =
+            std::sync::Arc::new(|at: u64| (at >= 20).then(|| (at - 20) / 40 * 40 + 20));
+        let (d, mut h) = setup(0x1000, 0x10030002);
+        let mut d = d.with_frame_source(ends).with_frame_start(starts);
+        h.now = 14;
+        put(&mut d, &mut h, 0x1000, 0, 0);
+        // Started at 30, within the frame from 20 to 50: its first frame ends at 90.
+        h.now = 30;
+        put(&mut d, &mut h, 0x1000, 4, 1);
+        assert_eq!(d.next_deadline(30), Some(91));
+        // Stopped at 55, before that frame starts: the frame is dropped.
+        h.now = 55;
+        put(&mut d, &mut h, 0x1000, 4, 0);
+        assert_eq!(d.next_deadline(55), None);
+        // Started at 55, between two frames: its first frame is the next one (60 to 90).
+        put(&mut d, &mut h, 0x1000, 4, 1);
+        assert_eq!(d.next_deadline(55), Some(91));
+        // Stopped at 64, just after that frame's start: the frame completes, and none after it.
+        h.now = 64;
+        put(&mut d, &mut h, 0x1000, 4, 0);
+        assert_eq!(d.next_deadline(64), Some(91));
+        h.now = 91;
+        d.advance(&mut Cx::new(&mut h, 0, 0x1000, 0));
+        assert_eq!(d.state.frames, 1);
+        assert!(d.state.pending);
+        assert_eq!(d.next_deadline(91), None);
+        // A reset drops a frame in progress.
+        h.now = 95;
+        put(&mut d, &mut h, 0x1000, 0xdc, 1);
+        put(&mut d, &mut h, 0x1000, 4, 1);
+        assert_eq!(d.next_deadline(95), Some(131));
+        h.now = 104;
+        put(&mut d, &mut h, 0x1000, 0, 0);
+        assert_eq!(d.next_deadline(104), Some(107));
     }
     #[test]
     fn checkpoints_keep_the_format_option() {

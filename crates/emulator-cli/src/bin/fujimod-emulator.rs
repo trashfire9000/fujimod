@@ -57,12 +57,14 @@ Run flags: --seconds N (guest time), --wall-seconds N (host time), --instruction
 --status-every N (guest time), --output DIR, --screenshot PNG, --trace FILE [--trace-limit N],\n\
 --load-snapshot FILE, --save-snapshot FILE, --save-nor FILE (XP4), --save-card FILE, --quantum N,\n\
 --mod MANIFEST...,\n\
---patch FILE, --stub NAME@ADDR=VALUE..., --discovery, --cpu-backend unicorn|dynarmic, and for XP5\n\
+--patch FILE, --stub NAME@ADDR=VALUE..., --discovery, --cpu-backend unicorn|dynarmic,\n\
+--dump ADDR:LEN[;...], --hash ADDR:LEN[;...] (XP5 and application runs; dumps go to --output DIR\n\
+or the current directory), and for XP5\n\
 --manifest FILE, --watch-pcs ADDR[,ADDR...], --watch-writes ADDR:LEN[,...] (physical),\n\
---watch-reads ADDR:LEN[,...] (processor; one processor runs at a time),\n\
---dump ADDR:LEN[;...], --hash ADDR:LEN[;...].\n\
+--watch-reads ADDR:LEN[,...] (processor; one processor runs at a time).\n\
 --gui opens the desktop window connected to the session; it applies --patch, timed from the\n\
-window's start.\n\
+window's start. A --gui run logs everything it prints to a session log (~/Library/Logs/FujiMod on\n\
+macOS), and the window's Restart button runs the same command again in its place.\n\
 boot prints a JSON report; it exits 0 at REC (EXR II, XP5) or at the end of the run, 2 at a stopped\n\
 frontier.\n\n\
 open adds FujiMod to the camera: its boot is stock, sd-card (FujiMod from sd_card, or the\n\
@@ -1001,6 +1003,7 @@ fn run_exr2(mut boot_options: Boot) -> Result<Outcome, String> {
         card_layout: first.layout.clone(),
         card_initialization_fault: first.initialization_fault.clone(),
         data_cache_checked: Vec::new(),
+        data_cache_timing: false,
     };
     let screenshot = boot_options.path(&run.screenshot);
     let limit = run.instruction_limit.unwrap_or(2_000_000_000);
@@ -1247,7 +1250,7 @@ fn run_xp5(boot_options: Boot) -> Result<Outcome, String> {
         let room = fujimod_emulator_gui::Room::loopback()?;
         let endpoint = room.endpoint().url.clone();
         let host = xp5::RunHost::open(run)?;
-        let mut window = fujimod_emulator_gui::launch::connect(&endpoint)?;
+        let mut window = session_window(&endpoint)?;
         let report = fujimod_emulator_gui::serve(host, room, &mut || window.open())?;
         window.wait()?;
         println!(
@@ -1285,8 +1288,6 @@ fn run_application(mut options: Boot) -> Result<Outcome, String> {
             ("watch_pcs", run.watch_pcs.is_some()),
             ("watch_writes", run.watch_writes.is_some()),
             ("watch_reads", run.watch_reads.is_some()),
-            ("dump", run.dump.is_some()),
-            ("hash", run.hash.is_some()),
         ],
     )?;
     options
@@ -1310,6 +1311,10 @@ fn run_application(mut options: Boot) -> Result<Outcome, String> {
     let instructions = run.instruction_limit;
     let duration = Boot::duration(run.seconds, "seconds")?;
     let output = options.path(&run.output);
+    // Validate both observation specs before a long run rather than at its end.
+    let dumps = boot::post_mortem::parse_dumps(run.dump.as_deref().unwrap_or_default())?;
+    let hashes =
+        boot::post_mortem::parse_ranges("--hash", run.hash.as_deref().unwrap_or_default())?;
     let screenshot = options.path(&run.screenshot);
     let status = Boot::duration(run.status_every, "status_every")?;
     let save_snapshot = options.path(&run.save_snapshot);
@@ -1502,6 +1507,12 @@ fn run_application(mut options: Boot) -> Result<Outcome, String> {
     {
         output.write(trace)?;
     }
+    if !dumps.is_empty() || !hashes.is_empty() {
+        let directory = output.clone().unwrap_or_else(|| PathBuf::from("."));
+        std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+        let boot::application::Board::Shared(session) = &started.board;
+        boot::post_mortem::report(&session.board, &directory, &dumps, &hashes, "application");
+    }
     let boot::application::Board::Shared(session) = &started.board;
     session.board.check_discovery_callee_stubs()?;
     started.write_back_card()?;
@@ -1563,6 +1574,7 @@ fn run_window(mut options: Boot) -> Result<Outcome, String> {
         card_layout: None,
         card_initialization_fault: None,
         data_cache_checked: Vec::new(),
+        data_cache_timing: false,
         camera_settings: if boot::startup_path(&options.resolved)? == StartupPath::Exr2 {
             BTreeMap::new()
         } else {
@@ -1597,7 +1609,7 @@ fn run_window(mut options: Boot) -> Result<Outcome, String> {
         boot::patch::Schedule::from_path(options.path(&options.run.patch).as_deref(), &[])?;
     let live = fujimod_emulator_gui::Live::new(camera, selection).with_patches(patches)?;
     let room = fujimod_emulator_gui::Room::loopback()?;
-    let mut window = fujimod_emulator_gui::launch::connect(&room.endpoint().url)?;
+    let mut window = session_window(&room.endpoint().url)?;
     let report = fujimod_emulator_gui::serve(live, room, &mut || window.open())?;
     window.wait()?;
     println!(
@@ -1654,7 +1666,7 @@ fn run_open(arguments: Arguments) -> Result<Outcome, String> {
     if arguments.gui {
         let selection = opened.resolved.reference.clone();
         let room = fujimod_emulator_gui::Room::loopback()?;
-        let mut window = fujimod_emulator_gui::launch::connect(&room.endpoint().url)?;
+        let mut window = session_window(&room.endpoint().url)?;
         let served = fujimod_emulator_gui::serve(
             fujimod_emulator_gui::Live::new(opened.into_camera(), selection),
             room,
@@ -1670,8 +1682,55 @@ fn run_open(arguments: Arguments) -> Result<Outcome, String> {
     Ok(Outcome { success: true })
 }
 
+/// The session log of a `--gui` run, started before the camera opens.
+static SESSION_LOG: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Where session logs go: `~/Library/Logs/FujiMod` on macOS, the cache
+/// directory elsewhere.
+fn session_log_directory() -> Result<PathBuf, String> {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    if cfg!(target_os = "macos") {
+        return home
+            .map(|home| home.join("Library/Logs/FujiMod"))
+            .ok_or_else(|| "HOME is not set".into());
+    }
+    std::env::var_os("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .or_else(|| home.map(|home| home.join(".cache")))
+        .map(|cache| cache.join("fujimod/logs"))
+        .ok_or_else(|| "neither XDG_CACHE_HOME nor HOME is set".into())
+}
+
+fn start_session_log() {
+    let restarted_from =
+        std::env::var_os(fujimod_emulator_gui::log::RESTARTED_FROM).map(PathBuf::from);
+    let started = session_log_directory().and_then(|directory| {
+        fujimod_emulator_gui::log::start(&directory, restarted_from.as_deref())
+    });
+    match started {
+        Ok(path) => {
+            let _ = SESSION_LOG.set(path);
+        }
+        Err(error) => eprintln!("no session log: {error}"),
+    }
+}
+
+/// The desktop window for a `--gui` run, with a Restart button and the log.
+fn session_window(endpoint: &str) -> Result<fujimod_emulator_gui::launch::Window, String> {
+    fujimod_emulator_gui::launch::connect_restartable(
+        endpoint,
+        SESSION_LOG.get().map(PathBuf::as_path),
+    )
+}
+
 fn run() -> Result<Outcome, String> {
-    match parse_command(std::env::args_os().skip(1))? {
+    let command = parse_command(std::env::args_os().skip(1))?;
+    if let Some(Command::Boot(arguments) | Command::Open(arguments)) = &command
+        && arguments.gui
+    {
+        start_session_log();
+    }
+    match command {
         None => {
             print!("{HELP}");
             Ok(Outcome { success: true })
@@ -1701,14 +1760,16 @@ fn run_boot(arguments: &Arguments) -> Result<Outcome, String> {
 fn main() -> ExitCode {
     fujimod_emulator_exr2_board::register_board_builder();
     fujimod_emulator_models::register();
-    match run() {
+    let status = match run() {
         Ok(Outcome { success: true }) => ExitCode::SUCCESS,
         Ok(Outcome { success: false }) => ExitCode::from(2),
         Err(error) => {
             eprintln!("fujimod-emulator: {error}");
             ExitCode::FAILURE
         }
-    }
+    };
+    fujimod_emulator_gui::log::finish();
+    status
 }
 
 #[cfg(test)]
@@ -1798,10 +1859,16 @@ mod tests {
                 "--mod",
                 "b",
                 "--discovery",
+                "--dump",
+                "0x1000:16;0x2000:32",
+                "--hash",
+                "0x1000:16",
             ]))
             .unwrap(),
         );
         assert_eq!(boot.run.output.as_deref(), Some("out"));
+        assert_eq!(boot.run.dump.as_deref(), Some("0x1000:16;0x2000:32"));
+        assert_eq!(boot.run.hash.as_deref(), Some("0x1000:16"));
         assert_eq!(boot.run.seconds, Some(2.5));
         assert_eq!(boot.run.wall_seconds, Some(12.5));
         assert_eq!(

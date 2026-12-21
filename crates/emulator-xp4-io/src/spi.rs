@@ -76,6 +76,17 @@ pub trait Input: Send {
     ) -> Option<&mut (dyn fujimod_emulator_devices::capability::LensApertureRing + 'static)> {
         None
     }
+    /// A part whose external input turns a mounted lens's zoom ring.
+    fn lens_zoom_ring(
+        &self,
+    ) -> Option<&(dyn fujimod_emulator_devices::capability::LensZoomRing + 'static)> {
+        None
+    }
+    fn lens_zoom_ring_mut(
+        &mut self,
+    ) -> Option<&mut (dyn fujimod_emulator_devices::capability::LensZoomRing + 'static)> {
+        None
+    }
 }
 /// A configured controller whose external peer has no qualified reply.
 pub struct UnmodeledPeer;
@@ -655,6 +666,16 @@ impl Device for Spi {
         &mut self,
     ) -> Option<&mut (dyn fujimod_emulator_devices::capability::LensApertureRing + 'static)> {
         self.input.lens_aperture_ring_mut()
+    }
+    fn lens_zoom_ring(
+        &self,
+    ) -> Option<&(dyn fujimod_emulator_devices::capability::LensZoomRing + 'static)> {
+        self.input.lens_zoom_ring()
+    }
+    fn lens_zoom_ring_mut(
+        &mut self,
+    ) -> Option<&mut (dyn fujimod_emulator_devices::capability::LensZoomRing + 'static)> {
+        self.input.lens_zoom_ring_mut()
     }
     fn projected_value_until(
         &self,

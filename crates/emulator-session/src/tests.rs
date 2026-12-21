@@ -348,6 +348,17 @@ fn lens_session() -> Session {
 }
 
 #[test]
+fn a_lens_node_named_twice_is_one_zoom_ring() {
+    // EXR II folds the X-mount lens's node into the DMA controller's, so
+    // every DMA channel's name leads to the one node with the ring.
+    let mut session = lens_session();
+    let lens = session.nodes["lens"];
+    session.nodes.insert("sd_dma".into(), lens);
+    session.set_lens_zoom_step(0).unwrap();
+    assert_eq!(session.lens_zoom_step().unwrap(), 0);
+}
+
+#[test]
 fn moving_the_aperture_ring_control_sets_the_mounted_lens_ring() {
     use fujimod_emulator_devices::capability::LensApertureRing;
     use fujimod_emulator_devices::parts::switch_panel::{Case, Circuit, Control, Signal, Spec};

@@ -2675,7 +2675,14 @@ class CursorLayout(TypedDict, total=False):
 class DataCacheGeometry(TypedDict, total=False):
     line_bytes: Required[int]
     sets: Required[int]
+    timing: NotRequired[DataCacheTiming | None]
     ways: Required[int]
+
+
+class DataCacheTiming(TypedDict, total=False):
+    fill_cycles: Required[int]
+    preload_fills: NotRequired[int]
+    write_back_cycles: Required[int]
 
 
 type DeadlineUnit = Literal["epoch-seconds"]
@@ -5490,6 +5497,7 @@ class PowerOff(TypedDict, total=False):
     power_cut: Required[int]
     request_deadline_offset: NotRequired[int | None]
     rollover_parameter: NotRequired[int | None]
+    wake_configuration: NotRequired[WakeConfiguration | None]
 
 
 class PowerOnFill(TypedDict, total=False):
@@ -8118,6 +8126,14 @@ type VideoEncoderBackend = Literal["videotoolbox", "software"]
 type VideoLayout = Literal["yycbcr422"]
 
 
+class WakeConfiguration(TypedDict, total=False):
+    alarm_wake: Required[int]
+    boot_cause: Required[int]
+    keys: Required[list[int]]
+    pointer: Required[int]
+    value: Required[int]
+
+
 type WireSignal = Literal[
     "gpio",
     "adc",
@@ -8163,6 +8179,7 @@ class XMountLensElectrical(TypedDict, total=False):
 class XMountLensIdentity(TypedDict, total=False):
     class_code: Required[str]
     model_code: Required[str]
+    protocol: NotRequired[XMountLensProtocol | None]
     serial: Required[str]
     zoom_steps: NotRequired[int]
 
@@ -8189,6 +8206,11 @@ class XMountLensOptics(TypedDict, total=False):
     smallest_f: Required[int]
     stabilizer: Required[bool]
     widest_f: Required[list[int]]
+
+
+class XMountLensProtocol(TypedDict, total=False):
+    command_families: Required[str]
+    record_revision: Required[str]
 
 
 class XMountLensRecords(TypedDict, total=False):

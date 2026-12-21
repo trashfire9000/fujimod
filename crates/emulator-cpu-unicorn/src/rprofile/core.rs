@@ -316,12 +316,13 @@ impl Core {
         if let Some(cache) = options
             .data_cache
             .as_ref()
-            .filter(|c| !c.checked.is_empty())
+            .filter(|c| !c.checked.is_empty() || c.timing.is_some())
         {
             *e.data_cache.borrow_mut() = Some(super::data_cache::Cache::new(
                 e.id.get(),
                 e.memory.shared().data_lines(cache.geometry())?,
                 cache.checked.clone(),
+                cache.timing,
             )?);
         }
         unsafe {
@@ -637,6 +638,7 @@ impl Execution {
                 || special(word)
                 || self.data_cache_operation(word).is_some()
                 || self.reads_cache_geometry(word)
+                || self.arm_preload(word)
                 || self.loop_candidate(address, word)
             {
                 InstructionDisposition::ObserveAndEndBlock
@@ -667,6 +669,7 @@ impl Execution {
     }
     fn block(&self, block: Block) -> Result<(), String> {
         self.settle(0, true)?;
+        self.charge_data_cache_to_count();
         let tick = self
             .clock
             .get()
@@ -849,6 +852,14 @@ impl Execution {
             self.settle(self.tail(address, false), false)?;
         }
         let coarse_arm = !self.thumb.get() && self.policy.get() == ExecutionPolicy::Interactive;
+        if self.data_cache.borrow().is_some() {
+            let mut bytes = [0; 4];
+            self.cpu.read_memory(address, &mut bytes[..size as usize])?;
+            if self.data_cache_delays_wait(u32::from_le_bytes(bytes), size) {
+                self.reset_budget();
+                return self.cpu.stop();
+            }
+        }
         if !coarse_arm {
             if self.count.get() >= self.cap.get() {
                 self.reset_budget();
@@ -912,6 +923,9 @@ impl Execution {
             self.tighten(self.count.get())?;
         }
         if !thumb && self.clock_poll(address, word, cpsr)? {
+            return Ok(());
+        }
+        if self.preload_instruction(word, address, size)? {
             return Ok(());
         }
         let hint = if thumb && size == 2 {

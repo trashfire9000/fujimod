@@ -427,6 +427,11 @@ fn declarations(
             ..
         } => {
             match motion {
+                // A dial whose rotation is not located still offers its press.
+                ControlMotion::Steps {
+                    decrease: None,
+                    increase: None,
+                } => {}
                 ControlMotion::Steps { decrease, increase } => {
                     set(&mut actions, "decrease", own(decrease));
                     set(&mut actions, "increase", own(increase));
@@ -846,15 +851,23 @@ impl Resolver<'_> {
                 ..
             } => {
                 let pins = self.gpio_pins(connection_id)?;
-                let [(port, pin)] = pins.as_slice() else {
-                    return Err(format!(
-                        "Control input has incompatible body wiring: {connection_id}"
-                    ));
-                };
-                WireKind::Gpio {
-                    port: *port,
-                    pin: *pin,
-                    active_level: u8::from(*expected_level),
+                match pins.as_slice() {
+                    [] => {
+                        return Err(format!(
+                            "Control input has incompatible body wiring: {connection_id}"
+                        ));
+                    }
+                    [(port, pin)] => WireKind::Gpio {
+                        port: *port,
+                        pin: *pin,
+                        active_level: u8::from(*expected_level),
+                    },
+                    // One contact wired to several pads, such as a boot-source
+                    // strap beside the pin the scanner reads, drives them all.
+                    several => WireKind::GpioContacts {
+                        pins: several.to_vec(),
+                        levels: vec![u8::from(*expected_level); several.len()],
+                    },
                 }
             }
             ElectricalInput::GpioContacts {
@@ -1952,6 +1965,34 @@ mod tests {
                 key.calibration,
                 Some(ConfigurationLocation::Pointer { address: 0xffb164 }),
                 "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn x20_sd_chord_contacts_drive_their_boot_pads() {
+        let selection = ReferenceCatalog::bundled()
+            .unwrap()
+            .resolve_firmware("x20-103")
+            .unwrap();
+        let located = super::locate(&selection).unwrap();
+        let control = |id: &str| located.controls.iter().find(|row| row.id == id).unwrap();
+        // The main-command dial's rotation is not located; its press still is.
+        let dial = control("main_command_dial");
+        assert_eq!(dial.unavailable, None);
+        assert_eq!(dial.keys, ["CMD_PUSH"]);
+        for (id, key, pins) in [
+            ("main_command_dial", "CMD_PUSH", vec![(3, 10), (0, 10)]),
+            ("fn_button", "FUNCTION", vec![(4, 4), (0, 11)]),
+        ] {
+            let wire = &control(id).input[key][0];
+            assert_eq!(
+                wire.kind,
+                super::WireKind::GpioContacts {
+                    levels: vec![0; pins.len()],
+                    pins,
+                },
+                "{id}"
             );
         }
     }

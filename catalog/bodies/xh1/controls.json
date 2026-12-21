@@ -249,7 +249,7 @@
         }
       }
     },
-    "fn1_exposure_compensation_button": {
+    "fn1_button": {
       "name": "Fn1 button / Exposure compensation button",
       "location": "top",
       "manual_page": 216,
@@ -348,7 +348,20 @@
         }
       }
     },
-    "lcd_touch_screen": {
+    "lcd_tilt_lock_release": {
+      "name": "Tilt lock release",
+      "location": "left",
+      "manual_page": 9,
+      "short_name": "TILT",
+      "assignable": false,
+      "pushable": true,
+      "default_function": "Release the LCD monitor tilt lock so the monitor can be tilted.",
+      "mechanical": false,
+      "behavior": {
+        "kind": "button"
+      }
+    },
+    "lcd_touchscreen": {
       "name": "Touch screen",
       "location": "rear",
       "manual_page": 21,
@@ -537,17 +550,72 @@
         "kind": "button"
       }
     },
-    "selector_buttons": {
+    "selector_down_button": {
       "name": "Selector buttons",
       "location": "rear",
       "manual_page": 216,
-      "short_name": "SELECTOR",
+      "short_name": "DOWN",
       "assignable": true,
       "pushable": true,
-      "default_function": "The four directions highlight items; by default up (Fn3) is AF mode, right (Fn4) is film simulation, down (Fn5) is white balance, and left (Fn6) is performance. The setup menu can instead assign them to focus-area positioning.",
+      "default_function": "Fn5 default: White balance; the setup menu can instead assign the selector to focus-area positioning.",
       "mechanical": false,
       "behavior": {
-        "kind": "button"
+        "kind": "button",
+        "press": {
+          "kind": "debug_key",
+          "name": "DOWN"
+        }
+      }
+    },
+    "selector_left_button": {
+      "name": "Selector buttons",
+      "location": "rear",
+      "manual_page": 216,
+      "short_name": "LEFT",
+      "assignable": true,
+      "pushable": true,
+      "default_function": "Fn6 default: Performance; the setup menu can instead assign the selector to focus-area positioning.",
+      "mechanical": false,
+      "behavior": {
+        "kind": "button",
+        "press": {
+          "kind": "debug_key",
+          "name": "LEFT"
+        }
+      }
+    },
+    "selector_right_button": {
+      "name": "Selector buttons",
+      "location": "rear",
+      "manual_page": 216,
+      "short_name": "RIGHT",
+      "assignable": true,
+      "pushable": true,
+      "default_function": "Fn4 default: Film simulation; the setup menu can instead assign the selector to focus-area positioning.",
+      "mechanical": false,
+      "behavior": {
+        "kind": "button",
+        "press": {
+          "kind": "debug_key",
+          "name": "RIGHT"
+        }
+      }
+    },
+    "selector_up_button": {
+      "name": "Selector buttons",
+      "location": "rear",
+      "manual_page": 216,
+      "short_name": "UP",
+      "assignable": true,
+      "pushable": true,
+      "default_function": "Fn3 default: AF mode; the setup menu can instead assign the selector to focus-area positioning.",
+      "mechanical": false,
+      "behavior": {
+        "kind": "button",
+        "press": {
+          "kind": "debug_key",
+          "name": "UP"
+        }
       }
     },
     "sensitivity_dial": {
@@ -817,19 +885,6 @@
       "assignable": false,
       "pushable": true,
       "default_function": "Press to release the shutter speed dial for rotation; press again to lock it.",
-      "mechanical": false,
-      "behavior": {
-        "kind": "button"
-      }
-    },
-    "tilt_lock_release": {
-      "name": "Tilt lock release",
-      "location": "left",
-      "manual_page": 9,
-      "short_name": "TILT",
-      "assignable": false,
-      "pushable": true,
-      "default_function": "Release the LCD monitor tilt lock so the monitor can be tilted.",
       "mechanical": false,
       "behavior": {
         "kind": "button"

@@ -64,6 +64,13 @@ impl Cpu for Core {
         e.cpu.invalidate_code(None)?;
         Ok(profile)
     }
+    fn data_cache_profile(&self) -> Result<Option<fujimod_emulator_cpu::DataCacheProfile>, String> {
+        Ok(self.execution.data_cache_profile())
+    }
+    fn reset_data_cache_profile(&self) -> Result<(), String> {
+        self.execution.reset_data_cache_profile();
+        Ok(())
+    }
     fn set_execution_policy(&self, policy: ExecutionPolicy) -> Result<(), String> {
         let e = &self.execution;
         if e.memory.run_reserved(e.id.get()) {
@@ -236,6 +243,9 @@ impl Cpu for Core {
         self.execution
             .mark_backing_write(backing.as_ptr() as usize, bytes)?;
         let memory = &self.execution.memory;
+        // A committed write from outside this processor, such as DMA: the
+        // data caches of this memory space must not write older lines over it.
+        memory.bus_written(physical, bytes);
         if memory.backing_written(physical, backing.as_ptr() as usize, bytes)? {
             memory.prepare_external_write()?;
         }
@@ -472,6 +482,7 @@ impl Cpu for Core {
         }
         let result = self.execute(request, begin);
         e.finish_guest_profile_run();
+        e.end_data_cache_run(e.count.get());
         e.clock_overshoot
             .set(if e.policy.get() == ExecutionPolicy::Interactive {
                 e.count.get().saturating_sub(e.cap.get())

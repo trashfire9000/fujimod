@@ -2183,11 +2183,11 @@ mod tests {
     }
 
     #[test]
-    fn only_the_xt20_body_adds_the_h264_and_playback_registers() {
-        for (configuration, expected) in [
-            ("gfx50r-311", false),
-            ("xt2-441", false),
-            ("xt20-211", true),
+    fn the_h264_registers_are_xt20_only_and_the_playback_display_is_xt20_and_xt2() {
+        for (configuration, expected, playback_display) in [
+            ("gfx50r-311", false, false),
+            ("xt2-441", false, true),
+            ("xt20-211", true, true),
         ] {
             let resolved = ResolvedConfiguration::bundled(configuration).unwrap();
             let maps = block_register_layouts(
@@ -2211,7 +2211,7 @@ mod tests {
                 maps.register_blocks
                     .iter()
                     .any(|block| block.base == 0xfffd_5000),
-                expected,
+                playback_display,
                 "{configuration} playback display block"
             );
         }

@@ -131,6 +131,23 @@ impl Capability for dyn LensApertureRing {
     }
 }
 
+/// A mounted lens's zoom ring. Its position is a step of the lens data's zoom
+/// table, `0` at the short end; a prime has only step `0`, and a step the lens
+/// does not have is refused.
+pub trait LensZoomRing {
+    fn zoom_step(&self) -> Result<u8, String>;
+    /// Turn the ring to a zoom step.
+    fn set_zoom_step(&mut self, step: u8) -> Result<(), String>;
+}
+impl Capability for dyn LensZoomRing {
+    fn of(device: &dyn Device) -> Option<&Self> {
+        device.lens_zoom_ring()
+    }
+    fn of_mut(device: &mut dyn Device) -> Option<&mut Self> {
+        device.lens_zoom_ring_mut()
+    }
+}
+
 /// A lens mount whose lens is removed and fitted while the body runs, as a
 /// photographer changes lenses.
 pub trait LensMount {

@@ -85,6 +85,15 @@
       "additionalProperties": false,
       "description": "One site whose completion means its group can be applied.",
       "properties": {
+        "access_alias": {
+          "description": "Bits added to a reported address to reach its bytes, when stock copied\nthe range through this alias of the address it reports.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "address_mask": {
           "description": "Mask applied to the base register before reporting a range.",
           "format": "uint32",

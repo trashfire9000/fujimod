@@ -697,6 +697,9 @@
       "location": "top",
       "manual_page": 296,
       "face": "ISO",
+      "connection_ids": [
+        "controls-gpio-0-14"
+      ],
       "assignable": true,
       "pushable": true,
       "default_function": "Opens ISO settings.",
@@ -1115,6 +1118,10 @@
       "location": "top",
       "manual_page": 58,
       "short_name": "SHUTTER",
+      "connection_ids": [
+        "controls-gpio-0-0",
+        "controls-gpio-0-1"
+      ],
       "assignable": false,
       "pushable": true,
       "default_function": "Half-presses for focus and, when enabled, exposure lock; full press releases the shutter.",

@@ -1,10 +1,13 @@
 import { zipBlob } from '@fujimod/emulator-ui/archive';
 import { sha256 } from '../../patch/patcher';
+import { releaseAssetUrl } from '../../patch/release';
 import type { PlannedFile } from './plan';
 
 export interface CardBuildOptions {
-  /** Absolute `/releases/<tag>/` URL. */
+  /** Absolute `/releases/<tag>/` URL for files without a release tag. */
   assetBase: string;
+  /** Absolute `/releases/<tag>/` URLs keyed by release tag. */
+  releaseBases?: Record<string, string>;
   fetcher?: typeof fetch;
   /** Bytes received so far, of the planned total. */
   progress?: (received: number, total: number) => void;
@@ -61,9 +64,10 @@ export async function cardFiles(files: readonly PlannedFile[], options: CardBuil
         file.from === 'data'
           ? file.data
           : await fetchChecked(
-              new URL(
-                encodeURIComponent(file.from === 'release' ? file.asset : file.name),
-                options.assetBase,
+              releaseAssetUrl(
+                options,
+                file.from === 'release' ? file.asset : file.name,
+                file.releaseTag,
               ),
               file.sha256,
               file.bytes,

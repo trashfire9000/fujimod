@@ -315,6 +315,25 @@ fn bind_sd_card_packed_stage<'py>(
         .map_err(error)?;
     Ok(PyBytes::new(py, &bytes))
 }
+/// `ffinit` (an XP4 FFINIT) with the zero-ranges stage placed, so FFINIT
+/// zeroes `ranges` (`(start, end)` pairs) before it enters RAM; unchanged
+/// without ranges.
+#[pyfunction(signature=(firmware_id,ffinit,*,ranges))]
+fn bind_sd_card_zero_ranges<'py>(
+    py: Python<'py>,
+    firmware_id: &str,
+    ffinit: &[u8],
+    ranges: Vec<(u32, u32)>,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let recipe = core::Recipe::bundled(firmware_id)
+        .map_err(error)?
+        .ok_or_else(|| error("Missing SD card recipe"))?;
+    let mut bytes = ffinit.to_vec();
+    recipe
+        .bind_sd_card_zero_ranges(&mut bytes, &ranges)
+        .map_err(error)?;
+    Ok(PyBytes::new(py, &bytes))
+}
 #[pyfunction(signature=(firmware_id,source,payload,base,api,workspace,*,sd_card_read="rom"))]
 #[allow(clippy::too_many_arguments)]
 fn compile_ffinit<'py>(
@@ -355,6 +374,7 @@ pub(crate) fn register(py: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResult
     module.add_function(wrap_pyfunction!(recipe, &module)?)?;
     module.add_function(wrap_pyfunction!(compile_ffinit, &module)?)?;
     module.add_function(wrap_pyfunction!(bind_sd_card_packed_stage, &module)?)?;
+    module.add_function(wrap_pyfunction!(bind_sd_card_zero_ranges, &module)?)?;
     module.add_function(wrap_pyfunction!(transform, &module)?)?;
     module.add_function(wrap_pyfunction!(boot_header, &module)?)?;
     module.add_function(wrap_pyfunction!(startup_indicator, &module)?)?;

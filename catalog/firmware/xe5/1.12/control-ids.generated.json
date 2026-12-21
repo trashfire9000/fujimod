@@ -2871,7 +2871,8 @@
       "event": 35,
       "debug_key": "EVF_OVF",
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "control_lever"
       },
       "scanner": {
         "index": 67,
@@ -2890,7 +2891,8 @@
       "event": 8283,
       "debug_key": "ND",
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "control_lever"
       },
       "scanner": {
         "index": 68,

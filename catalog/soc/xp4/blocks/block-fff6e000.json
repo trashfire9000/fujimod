@@ -1,0 +1,35 @@
+{
+  "$schema": "https://fujimod.com/schemas/soc-block.schema.json",
+  "schema": 1,
+  "id": "block-fff6e000",
+  "base": 4294369280,
+  "size": 4096,
+  "kind": "address-window",
+  "interrupts": [
+    {
+      "output": "interrupt",
+      "line": 105
+    }
+  ],
+  "device": {
+    "model": "register_block",
+    "idle_bits": [
+      {
+        "mask": 1,
+        "offset": 0
+      }
+    ],
+    "job": {
+      "start": {
+        "mask": 1,
+        "offset": 64
+      },
+      "status": {
+        "mask": 1,
+        "offset": 108
+      },
+      "ticks": 900000
+    },
+    "basis": "X-S10 3.11 (driver 0x011d8924..0x011d9814) and X-T30 2.01 (job start 0x01073ec0, handler 0x01073464) drive this engine with the same register sequence. A job start (X-S10 0x011d93c0) writes 1 to +0x06c to acknowledge any earlier completion (0x011d8948), registers interrupt source 0x53 (X-T30: 0x51), whose row in the interrupt source table names GIC 105 in both firmwares, sets bit 0 of +0x068 (0x011d898c) and writes 1 to +0x040 (0x011d89b8). The handler (0x011d8964) writes 1 to +0x06c and calls the client's callback. A stop clears bit 0 of +0x000 and waits for it to read set (0x011d8924). After a long exposure the X-S10 still pipeline starts a job here (0x02320bcc with mode 0x8000); its callback (0x02321014) posts the message (0x15c4) that the processing step waits for before it completes (0x02493828). As plain register words the job never finished and the camera stayed on its black processing screen. What the engine computes is not identified or modeled."
+  }
+}

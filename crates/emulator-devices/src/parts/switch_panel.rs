@@ -35,6 +35,11 @@ pub enum Signal {
         node: String,
         value: u16,
     },
+    /// The zoom step of the lens mounted on `node`, 0 at the short end.
+    LensZoomRing {
+        node: String,
+        step: u8,
+    },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -188,6 +193,9 @@ impl SwitchPanel {
                         }
                         Signal::LensApertureRing { node, .. } => {
                             vec![format!("lens_aperture_ring:{node}")]
+                        }
+                        Signal::LensZoomRing { node, .. } => {
+                            vec![format!("lens_zoom_ring:{node}")]
                         }
                     };
                     for key in keys {

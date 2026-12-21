@@ -12,12 +12,112 @@ interface LocalReleaseOptions {
   card?: string;
 }
 
+type LocalRequest = Parameters<Connect.NextHandleFunction>[0];
+type LocalResponse = Parameters<Connect.NextHandleFunction>[1];
+
+async function readLocalRelease(options: LocalReleaseOptions) {
+  const card: SdCardFile[] | undefined = options.card
+    ? JSON.parse(await readFile(resolve(options.card, 'card.json'), 'utf8'))
+    : undefined;
+  const raw = {
+    ...JSON.parse(await readFile(resolve(options.artifacts!, 'patches.json'), 'utf8')),
+    ...(card ? { sd_card_files: card } : {}),
+  };
+  const index = validateIndex(raw);
+  const cardAssets = new Set(card?.map((file) => file.asset));
+  const assets = new Set([
+    'patches.json',
+    ...Object.values(index.patches),
+    ...(index.sd_card_files ?? []).map((file) => file.asset),
+    ...(index.notes ? [index.notes.name] : []),
+  ]);
+  return { card, raw, index, cardAssets, assets };
+}
+
+async function addLocalManifests(
+  options: LocalReleaseOptions,
+  index: ReturnType<typeof validateIndex>,
+  assets: Set<string>,
+) {
+  const bodies = new Set<string>();
+  for (const camera of index.firmwares) {
+    const firmware = sdBootV2Firmware(camera.id);
+    const name = `${firmware}-latest.json`;
+    let manifest: unknown;
+    try {
+      manifest = JSON.parse(await readFile(resolve(options.artifacts!, name), 'utf8'));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
+      throw error;
+    }
+    const release = validateOtaRelease(manifest, firmware);
+    bodies.add(firmware);
+    assets.add(name);
+    for (const file of Object.values(release.fs)) assets.add(storeName(file.sha256));
+  }
+  return bodies;
+}
+
+function localReleaseMetadata(index: ReturnType<typeof validateIndex>) {
+  return {
+    tag: index.release,
+    name: index.release,
+    published_at: index.built_utc || '1970-01-01T00:00:00Z',
+  };
+}
+
+async function readLocalAsset(
+  options: LocalReleaseOptions,
+  local: Awaited<ReturnType<typeof readLocalRelease>>,
+  file: string,
+) {
+  if (file === 'patches.json' && local.card) return Buffer.from(JSON.stringify(local.raw));
+  if (local.cardAssets.has(file)) return readFile(resolve(options.card!, file));
+  if (options.notes && file === local.index.notes?.name) {
+    try {
+      return await readFile(resolve(options.notes, `${local.index.release}.md`));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      return readFile(resolve(options.artifacts!, file));
+    }
+  }
+  return readFile(resolve(options.artifacts!, file));
+}
+
+function sendLocalAsset(
+  request: LocalRequest,
+  response: LocalResponse,
+  file: string,
+  data: Buffer,
+) {
+  response.setHeader(
+    'Content-Type',
+    file.endsWith('.json')
+      ? 'application/json'
+      : file.endsWith('.md')
+        ? 'text/markdown; charset=utf-8'
+        : 'application/octet-stream',
+  );
+  response.setHeader('Content-Length', data.length);
+  response.end(request.method === 'HEAD' ? undefined : data);
+}
+
+function otaRoute(path: string) {
+  const latest = /^\/ota\/([^/]+)\/latest\.json$/.exec(path);
+  if (latest) return { kind: 'latest' as const, firmware: latest[1] };
+  const store = /^\/ota\/store\/([^/]+)$/.exec(path);
+  if (store) return { kind: 'store' as const, name: store[1] };
+  return undefined;
+}
+
 /** Editable notes are served directly from source on every request. */
 export function localReleaseMiddleware(options: LocalReleaseOptions): Connect.NextHandleFunction {
   return async (request, response, next) => {
     const path = new URL(request.url || '/', 'http://localhost').pathname;
-    if (releasePageTag(path) || path === '/releases/' || !path.startsWith('/releases/'))
-      return next();
+    const releasePath =
+      path.startsWith('/releases/') && path !== '/releases/' && !releasePageTag(path);
+    const otaPath = options.artifacts && (path === '/ota' || path.startsWith('/ota/'));
+    if (!releasePath && !otaPath) return next();
     response.setHeader('Cache-Control', 'no-store');
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       response.statusCode = 405;
@@ -25,85 +125,68 @@ export function localReleaseMiddleware(options: LocalReleaseOptions): Connect.Ne
       response.end();
       return;
     }
-    const route = releaseRoute(path);
-    // Local pages are built from the local notes, so the release list is the
-    // Worker's only.
-    if (!options.artifacts || !route || route.kind === 'list') {
+    const route = releasePath ? releaseRoute(path) : undefined;
+    const ota = otaPath ? otaRoute(path) : undefined;
+    if (
+      !options.artifacts ||
+      (releasePath && (!route || route.kind === 'list')) ||
+      (otaPath && !ota)
+    ) {
       response.statusCode = 404;
       response.end();
       return;
     }
     try {
-      const card: SdCardFile[] | undefined = options.card
-        ? JSON.parse(await readFile(resolve(options.card, 'card.json'), 'utf8'))
-        : undefined;
-      const raw = {
-        ...JSON.parse(await readFile(resolve(options.artifacts, 'patches.json'), 'utf8')),
-        ...(card ? { sd_card_files: card } : {}),
-      };
-      const index = validateIndex(raw);
-      const cardAssets = new Set(card?.map((file) => file.asset));
+      const local = await readLocalRelease(options);
       let data: Buffer;
-      if (route.kind === 'current') {
+      if (route?.kind === 'current') {
+        data = Buffer.from(
+          JSON.stringify({ ...localReleaseMetadata(local.index), prerelease: true }),
+        );
+        response.setHeader('Content-Type', 'application/json');
+      } else if (route?.kind === 'bodies') {
+        const bodies = await addLocalManifests(options, local.index, local.assets);
+        const metadata = localReleaseMetadata(local.index);
         data = Buffer.from(
           JSON.stringify({
-            tag: index.release,
-            name: index.release,
-            published_at: index.built_utc || '1970-01-01T00:00:00Z',
-            prerelease: true,
+            bodies: Object.fromEntries(
+              [...bodies].map((firmware) => [firmware, { ...metadata, prerelease: false }]),
+            ),
+            assets: Object.fromEntries([...local.assets].map((name) => [name, metadata.tag])),
           }),
         );
         response.setHeader('Content-Type', 'application/json');
       } else {
-        const assets = new Set([
-          'patches.json',
-          ...Object.values(index.patches),
-          ...(index.sd_card_files ?? []).map((file) => file.asset),
-          ...(index.notes ? [index.notes.name] : []),
-        ]);
-        // Only serve manifests and store files named by this release's camera entries.
-        if (route.tag === index.release && !assets.has(route.file))
-          for (const camera of index.firmwares) {
-            const firmware = sdBootV2Firmware(camera.id);
-            const name = `${firmware}-latest.json`;
-            let manifest: unknown;
-            try {
-              manifest = JSON.parse(await readFile(resolve(options.artifacts, name), 'utf8'));
-            } catch (error) {
-              if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
-              throw error;
-            }
-            const release = validateOtaRelease(manifest, firmware);
-            assets.add(name);
-            for (const file of Object.values(release.fs)) assets.add(storeName(file.sha256));
+        let file: string;
+        if (route) {
+          if (route.kind !== 'asset' || route.tag !== local.index.release) {
+            response.statusCode = 404;
+            response.end();
+            return;
           }
-        if (route.tag !== index.release || !assets.has(route.file)) {
+          file = route.file;
+          if (!local.assets.has(file)) await addLocalManifests(options, local.index, local.assets);
+        } else if (ota?.kind === 'latest') {
+          const bodies = await addLocalManifests(options, local.index, local.assets);
+          file = `${ota.firmware}-latest.json`;
+          if (!bodies.has(ota.firmware)) {
+            response.statusCode = 404;
+            response.end();
+            return;
+          }
+        } else {
+          file = ota!.name;
+          if (!local.assets.has(file)) await addLocalManifests(options, local.index, local.assets);
+        }
+        // Only serve manifests and store files named by this release's camera entries.
+        if (!local.assets.has(file)) {
           response.statusCode = 404;
           response.end();
           return;
         }
-        if (route.file === 'patches.json' && card) {
-          data = Buffer.from(JSON.stringify(raw));
-        } else if (cardAssets.has(route.file)) {
-          data = await readFile(resolve(options.card!, route.file));
-        } else if (options.notes && route.file === index.notes?.name) {
-          try {
-            data = await readFile(resolve(options.notes, `${index.release}.md`));
-          } catch (error) {
-            if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-            data = await readFile(resolve(options.artifacts, route.file));
-          }
-        } else {
-          data = await readFile(resolve(options.artifacts, route.file));
-        }
-        response.setHeader(
-          'Content-Type',
-          route.file.endsWith('.json')
-            ? 'application/json'
-            : route.file.endsWith('.md')
-              ? 'text/markdown; charset=utf-8'
-              : 'application/octet-stream',
-        );
+        data = await readLocalAsset(options, local, file);
+        sendLocalAsset(request, response, file, data);
+        return;
       }
       response.setHeader('Content-Length', data.length);
       response.end(request.method === 'HEAD' ? undefined : data);

@@ -4,7 +4,7 @@
 //!
 //! | Offset | Written | Read |
 //! |---|---|---|
-//! | +0x00 | 31 start; 0 run flag; other bits | 31: busy, then the last write |
+//! | +0x00 | 31 start; 0 run flag; other bits | 31: set while idle; other bits: the last write |
 //! | +0x04 | positions the driver snapshots and restores | last write |
 //! | +0x0c, +0x10, +0x14 | positions | last write |
 //! | +0x18, +0x1c, +0x20 | picture descriptor | last write |
@@ -15,13 +15,17 @@
 //!
 //! The driver waits for +0x40 bits 8 and 24 before it programs a job and
 //! after it clears the two command bits, so both read set while the engine is
-//! idle. A write of +0x00 bit 31 latches the words it carries and reads set
-//! until the engine has taken them; the driver polls that bit clear with the
-//! rest of the word zero, and it only ever writes a run flag (bit 0) after a
-//! descriptor load, which is the one sequence whose completion handler it
-//! registers. A start that follows a descriptor load therefore raises the
-//! completion line once the latch finishes; a start that only latches
-//! positions does not, because that sequence runs with its handler removed.
+//! idle. A write of +0x00 bit 31 latches the words it carries; bit 31 then
+//! reads clear until the engine has taken them, and set again once it is
+//! idle. The only poll of +0x00 in the driver (X-E4 2.01 0x020499b8, X-S10
+//! 3.11 0x0218f204) writes the word with bit 31 clear and waits for the bit
+//! to read set; both bodies' open (X-S10 0x0218ee84) and stop (0x0218f0c0) run
+//! it, the open on an engine that has run nothing yet. The driver only ever
+//! writes a run flag (bit 0) after a descriptor load, which is the one
+//! sequence whose completion handler it registers. A start that follows a
+//! descriptor load therefore raises the completion line once the latch
+//! finishes; a start that only latches positions does not, because that
+//! sequence runs with its handler removed.
 //!
 //! Modeled: the words read back their last write, the busy bit clears after
 //! `run_ticks`, and the completion line stays raised until +0x48 is written.
@@ -123,12 +127,12 @@ impl Device for KbEngine {
         }
         u64::from(match offset {
             CONTROL => {
-                let busy = if self.state.due.is_some() {
-                    0x8000_0000
-                } else {
+                let idle = if self.state.due.is_some() {
                     0
+                } else {
+                    0x8000_0000
                 };
-                self.state.words.get(&CONTROL).copied().unwrap_or(0) & 0x7fff_ffff | busy
+                self.state.words.get(&CONTROL).copied().unwrap_or(0) & 0x7fff_ffff | idle
             }
             STATUS => READY_BITS,
             FINISHED => u32::from(self.state.finished),
@@ -217,20 +221,21 @@ mod tests {
     fn the_driver_sequence_runs_and_finishes() {
         let mut d = KbEngine::new(BASE, 139, 10).unwrap();
         let mut h = TestHost::new();
-        // Open: the readiness wait, the latch clear and the acknowledge.
+        // Open: the readiness wait, the latch wait (bit 31 written clear,
+        // then read until set) and the acknowledge.
         assert_eq!(read(&mut d, &mut h, BASE + STATUS) as u32, READY_BITS);
         let control = read(&mut d, &mut h, BASE + CONTROL) as u32;
         write(&mut d, &mut h, BASE + CONTROL, control & 0x7fff_ffff);
-        assert_eq!(read(&mut d, &mut h, BASE + CONTROL), 0);
+        assert_eq!(read(&mut d, &mut h, BASE + CONTROL) as u32, 0x8000_0000);
         write(&mut d, &mut h, BASE + ACKNOWLEDGE, 1);
         // Program and start.
         write(&mut d, &mut h, BASE + 0x18, 0x4000_0000);
         write(&mut d, &mut h, BASE + 0x20, 640);
         write(&mut d, &mut h, BASE + ENABLE, 1);
         write(&mut d, &mut h, BASE + CONTROL, 0x8000_0001);
-        assert_eq!(read(&mut d, &mut h, BASE + CONTROL) as u32 >> 31, 1);
-        advance(&mut d, &mut h, 10);
         assert_eq!(read(&mut d, &mut h, BASE + CONTROL) as u32 >> 31, 0);
+        advance(&mut d, &mut h, 10);
+        assert_eq!(read(&mut d, &mut h, BASE + CONTROL) as u32 >> 31, 1);
         assert_eq!(read(&mut d, &mut h, BASE + FINISHED), 1);
         assert_eq!(h.levels.get(&(0, 139)), Some(&true));
         let saved = d.save();
@@ -250,11 +255,27 @@ mod tests {
         write(&mut d, &mut h, BASE + CONTROL, 0x8000_0000);
         write(&mut d, &mut h, BASE + 0x0c, 0);
         write(&mut d, &mut h, BASE + CONTROL, 0);
-        assert_eq!(read(&mut d, &mut h, BASE + CONTROL) as u32 >> 31, 1);
+        assert_eq!(read(&mut d, &mut h, BASE + CONTROL) as u32 >> 31, 0);
         advance(&mut d, &mut h, 10);
-        assert_eq!(read(&mut d, &mut h, BASE + CONTROL), 0);
+        assert_eq!(read(&mut d, &mut h, BASE + CONTROL) as u32, 0x8000_0000);
         assert_eq!(read(&mut d, &mut h, BASE + FINISHED), 0);
         assert!(!h.levels.get(&(0, 139)).copied().unwrap_or(false));
+    }
+
+    #[test]
+    fn the_stop_latch_wait_waits_for_a_job_in_flight() {
+        // The stop path (X-S10 0x0218f0c0) runs the latch wait: it clears
+        // bit 31 and reads until the bit is set, which is once the engine is
+        // idle again.
+        let mut d = KbEngine::new(BASE, 139, 10).unwrap();
+        let mut h = TestHost::new();
+        write(&mut d, &mut h, BASE + 0x18, 0x4000_0000);
+        write(&mut d, &mut h, BASE + CONTROL, 0x8000_0001);
+        let control = read(&mut d, &mut h, BASE + CONTROL) as u32;
+        write(&mut d, &mut h, BASE + CONTROL, control & 0x7fff_ffff);
+        assert_eq!(read(&mut d, &mut h, BASE + CONTROL) as u32 >> 31, 0);
+        advance(&mut d, &mut h, 10);
+        assert_eq!(read(&mut d, &mut h, BASE + CONTROL) as u32, 0x8000_0001);
     }
 
     #[test]

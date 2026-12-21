@@ -747,7 +747,7 @@ function sports(m: string, w: number, d: number, cx: number) {
         )
       : '';
   const buttons = h1
-    ? key('fn1_exposure_compensation_button', gx + 11.65, 17, '±')
+    ? key('fn1_button', gx + 11.65, 17, '±')
     : gfx
       ? key('fn1_button', gx + 11, 12.4, 'Fn') +
         (late

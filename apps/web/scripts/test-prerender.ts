@@ -414,8 +414,9 @@ try {
           'Recovery',
           'SDK',
           'Dev Tools',
-          'GitHub',
+          'Filament',
           'Discord',
+          'GitHub',
         ]);
         assert.equal(
           await header.getByRole('link', { name: 'Cameras', exact: true }).getAttribute('href'),
@@ -424,6 +425,10 @@ try {
         assert.equal(
           await header.getByRole('link', { name: 'Releases', exact: true }).getAttribute('href'),
           '/releases',
+        );
+        assert.equal(
+          await header.getByRole('link', { name: 'Filament' }).getAttribute('href'),
+          'https://join.filament.dm/#57UEFDJY',
         );
         assert.equal(
           await header.getByRole('link', { name: 'Discord' }).getAttribute('href'),
@@ -775,6 +780,20 @@ try {
       });
       const touchPage = await touch.newPage();
       await touchPage.goto(base + '/');
+      const community = touchPage.getByRole('navigation', { name: 'Community' });
+      const links = community.getByRole('link');
+      for (const width of [320, 390]) {
+        await touchPage.setViewportSize({ width, height: 844 });
+        const brand = await touchPage.locator('.site-brand').boundingBox();
+        assert.ok(brand);
+        assert.equal(await links.count(), 3);
+        for (const link of await links.all()) {
+          const box = await link.boundingBox();
+          assert.ok(box && box.width >= 44 && box.height >= 44);
+          assert.ok(box.x >= brand.x + brand.width && box.x + box.width <= width);
+          assert.ok(box.y <= brand.y && box.y + box.height >= brand.y + brand.height);
+        }
+      }
       await touchPage.waitForFunction(
         () => performance.getEntriesByName('camera-catalog-ready').length > 0,
       );
@@ -1050,6 +1069,8 @@ try {
       await page.goto(base + '/dev-tools/');
       const connect = page.getByRole('button', { name: 'Connect camera', exact: true });
       await connect.waitFor();
+      // Connect stays disabled while the Dev Tools Wasm loads and checks WebUSB support.
+      await page.locator('.wb-loading, .td-download').waitFor({ state: 'detached' });
       assert.equal(await connect.isEnabled(), await page.evaluate(() => 'usb' in navigator));
       await page.getByRole('button', { name: 'Show instructions', exact: true }).click();
       await page.waitForURL(base + '/dev-tools/service/');

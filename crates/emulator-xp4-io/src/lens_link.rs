@@ -187,6 +187,13 @@ impl LensLink {
         }
         state.lens.set_aperture_ring(ring)
     }
+    /// The mounted lens (`None` for an empty mount). The board attaches its focus motor to the
+    /// image models' virtual focus (`fujimod_emulator_imaging::focus::attach_lens`), as the XP5
+    /// X-mount wire does, so the picture and the focus statistics follow the stock AF's moves.
+    pub fn mounted_lens(&self) -> Result<Option<Port>, String> {
+        let state = self.lock()?;
+        Ok(state.config.mounted.then(|| state.lens.clone()))
+    }
     /// Answer every undeclared request with zero, as discovery mode does.
     pub fn set_discovery(&self, discovery: bool) -> Result<(), String> {
         self.lock()?.lens.set_discovery(discovery);
@@ -284,6 +291,18 @@ impl Input for LensLink {
     ) -> Option<&mut (dyn fujimod_emulator_devices::capability::LensApertureRing + 'static)> {
         Some(self)
     }
+
+    fn lens_zoom_ring(
+        &self,
+    ) -> Option<&(dyn fujimod_emulator_devices::capability::LensZoomRing + 'static)> {
+        Some(self)
+    }
+
+    fn lens_zoom_ring_mut(
+        &mut self,
+    ) -> Option<&mut (dyn fujimod_emulator_devices::capability::LensZoomRing + 'static)> {
+        Some(self)
+    }
 }
 
 impl fujimod_emulator_devices::capability::LensApertureRing for LensLink {
@@ -300,5 +319,26 @@ impl fujimod_emulator_devices::capability::LensApertureRing for LensLink {
             return Ok(());
         }
         state.lens.set_aperture_ring(f_tenths)
+    }
+}
+
+impl fujimod_emulator_devices::capability::LensZoomRing for LensLink {
+    fn zoom_step(&self) -> Result<u8, String> {
+        let state = self.lock()?;
+        if !state.config.mounted {
+            return Ok(0);
+        }
+        Ok(state.lens.zoom_step())
+    }
+    fn set_zoom_step(&mut self, step: u8) -> Result<(), String> {
+        let state = self.lock()?;
+        if !state.config.mounted {
+            return if step == 0 {
+                Ok(())
+            } else {
+                Err("the X-mount has no lens to zoom".into())
+            };
+        }
+        state.lens.set_zoom_step(step)
     }
 }

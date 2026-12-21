@@ -72,6 +72,29 @@
       }
     ]
   },
+  "generated_facts": {
+    "cfgdata_location": {
+      "address": 1085375008,
+      "kind": "direct"
+    },
+    "observation": {
+      "menu_active": 9569088,
+      "menu_node": 9568064,
+      "pending_mode": 9541544,
+      "readiness": {
+        "category_one": 9539400,
+        "category_two": 9539408,
+        "excluded_mask": 8456,
+        "input_pending": 9558516,
+        "operation_alert_timer": 9539552,
+        "override_address": 9546296
+      },
+      "rec_mode": 2,
+      "setup_mode": 4,
+      "system_mode": 9567828,
+      "ui_mode": 9541536
+    }
+  },
   "reset_release": {
     "checks": [
       {

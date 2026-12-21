@@ -712,7 +712,7 @@ function zoom(m: string, w: number, h: number) {
   return (
     base +
     eyepiece(24.8, 10.1, true) +
-    wheel(94.2, 19.2, 'main_command_dial') +
+    wheel(94.2, 19.2, 'main_command_dial.press') +
     thumb(103, 15.4, 12, 19) +
     display(13.5, 17.3, 69, 51.1) +
     column(7.8, 26, 9.5, [
@@ -916,10 +916,10 @@ function sports(m: string, w: number, h: number, cx: number) {
       seam + 6.2,
       first ? 87 : 81.9,
       h - seam - 7.5,
-      first ? 'lcd_touch_screen' : 'lcd_touchscreen',
+      'lcd_touchscreen',
       !first,
     ) +
-    pad(col + 6, h - 26, first ? 'selector_buttons' : 'separate', menu, 1.12) +
+    pad(col + 6, h - 26, 'separate', menu, 1.12) +
     key(back, col, h - 9, 'DISP/BACK') +
     (first
       ? ''

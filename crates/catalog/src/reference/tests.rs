@@ -107,3 +107,56 @@ fn control_links_fill_unset_facts_and_refuse_generated_ones() {
     .unwrap_err();
     assert!(error.contains("no generated control IDs"), "{error}");
 }
+
+#[test]
+fn bundles_the_card_bridge_program_only_for_the_body_with_a_card_bridge() {
+    let catalog = super::ReferenceCatalog::bundled().unwrap();
+    let program = catalog
+        .nand_boot("xt1-552")
+        .and_then(|boot| boot.card_bridge_program.as_ref())
+        .expect("the X-T1 NAND bootloader records its card bridge program");
+    assert_eq!(
+        (program.block, program.block_offset, program.source_bytes),
+        (24, 0xc000, 0x8000)
+    );
+    assert_eq!(
+        (program.skip, program.bytes, program.mask),
+        (19284, 0x6200, 0)
+    );
+    assert!(
+        catalog
+            .nand_boot_profiles()
+            .filter(|boot| boot.firmware_id != "xt1-552")
+            .all(|boot| boot.card_bridge_program.is_none())
+    );
+}
+
+#[test]
+fn bundles_the_card_bridge_link_values_only_for_the_body_with_a_card_bridge() {
+    let catalog = super::ReferenceCatalog::bundled().unwrap();
+    let boot = catalog.nand_boot("xt1-552").unwrap();
+    let link = boot
+        .card_bridge_link
+        .as_ref()
+        .expect("the X-T1 NAND bootloader records its card bridge link values");
+    assert_eq!((link.block, link.block_offset, link.bytes), (7, 0x4341, 54));
+    assert!(
+        catalog
+            .nand_boot_profiles()
+            .filter(|boot| boot.firmware_id != "xt1-552")
+            .all(|boot| boot.card_bridge_link.is_none())
+    );
+
+    let refused = |change: fn(&mut crate::nand_boot::NandBootCardBridgeLink)| {
+        let mut boot = boot.clone();
+        change(boot.card_bridge_link.as_mut().unwrap());
+        boot.validate().unwrap_err()
+    };
+    assert!(refused(|link| link.block_offset = 0x20000 - 53).contains("one NAND block"));
+    assert!(refused(|link| link.image_bytes = 0x4341 + 53).contains("one NAND block"));
+    assert!(refused(|link| link.block = 8).contains("first block"));
+    assert!(refused(|link| link.sha256.truncate(63)).contains("hash"));
+    let mut without = boot.clone();
+    without.card_bridge_link = None;
+    assert!(without.validate().unwrap_err().contains("both"));
+}

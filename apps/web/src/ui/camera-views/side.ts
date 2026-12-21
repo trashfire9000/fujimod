@@ -457,7 +457,7 @@ export function side(model: string, view: 'left' | 'right', depth: number, h: nu
   }
   if (slot) detail += door(model, x, lug + (rows ? wellHeight(rows[0]!) + 6.45 : 6.2), h);
   if (left && model === 'X-H1')
-    detail += group(depth - 6, h * 0.56, wheelLock('tilt_lock_release'));
+    detail += group(depth - 6, h * 0.56, wheelLock('lcd_tilt_lock_release'));
   if (left && model === 'X-T3')
     detail += group(x + 10, h * 0.58, wheelLock('connector_cover_latch'));
   if (left && model === 'X-S1') detail += group(x - 39, h * 0.56, focusSwitch(model));

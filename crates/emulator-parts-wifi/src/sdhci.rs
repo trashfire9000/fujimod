@@ -248,6 +248,12 @@ impl SdioHost {
         if self.clocks.read(cx, self.base + 0x2c, 2) & 7 != 7 || self.regs.get(0x2e) & 15 != 14 {
             return Err("SDIO command before clock/timeout setup".into());
         }
+        // Host Control bit 2 selects high-speed timing. The card changes its
+        // own after the CMD52 that sets CCCR 0x13, so the host follows before
+        // its next command.
+        if self.module.high_speed() && self.regs.get(0x28) & 4 == 0 {
+            return Err("SDIO card drives high-speed timing and the host does not".into());
+        }
         let signal = if word >> 24 & 63 == 53
             && if self.buffered_io {
                 word & 1 != 0
@@ -722,6 +728,51 @@ mod tests {
         m.write(&mut cx, BASE + 12, 4, 0x353a0011);
         assert!(cx.refusal().is_some());
         assert!(m.request.is_none());
+    }
+    #[test]
+    fn host_follows_the_card_into_high_speed_timing() {
+        let mut m = model(Protocol::Enumeration);
+        let mut h = Ram::new(0x10000);
+        setup(&mut m, &mut h);
+        let speed = 0x13 << 9;
+        for (word, arg, response) in [
+            (0x05020000, 0, 0x10200000),
+            (0x05020000, 0x200000, 0x90200000),
+            (0x031a0000, 0, 0x12340000),
+            (0x071b0000, 0x12340000, 0x900),
+            (0x341a0010, speed, 1),
+            (0x341a0000, 0x80000000 | speed | 3, 1),
+        ] {
+            command(&mut m, &mut h, word, arg);
+            due(&mut m, &mut h);
+            assert_eq!(
+                u32::from_le_bytes(m.response[..4].try_into().unwrap()),
+                response
+            );
+        }
+        // The card now drives high-speed timing: the host must before its
+        // next command.
+        write(&mut m, &mut h, 0x30, 0xffff);
+        write(&mut m, &mut h, 8, speed as u64);
+        write(&mut m, &mut h, 10, 0);
+        let mut cx = h.cx();
+        m.write(&mut cx, BASE + 12, 4, 0x341a0010);
+        assert!(
+            cx.refusal()
+                .is_some_and(|reason| reason.contains("high-speed timing"))
+        );
+        assert!(m.request.is_none());
+        write(&mut m, &mut h, 0x28, 4);
+        command(&mut m, &mut h, 0x341a0010, speed);
+        due(&mut m, &mut h);
+        assert_eq!(u32::from_le_bytes(m.response[..4].try_into().unwrap()), 3);
+        // Back to default timing: the card after the command, then the host.
+        command(&mut m, &mut h, 0x341a0000, 0x80000000 | speed);
+        due(&mut m, &mut h);
+        write(&mut m, &mut h, 0x28, 0);
+        command(&mut m, &mut h, 0x341a0010, speed);
+        due(&mut m, &mut h);
+        assert_eq!(u32::from_le_bytes(m.response[..4].try_into().unwrap()), 1);
     }
     #[test]
     fn buffered_io_transfers_radio_registers_without_dma() {

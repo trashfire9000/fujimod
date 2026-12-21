@@ -11,6 +11,7 @@ use std::collections::VecDeque;
 const EVENT_COMMAND_RESULT: u8 = 0x01;
 const EVENT_CAPABILITY: u8 = 0x02;
 const EVENT_LINK_QUALITY: u8 = 0x05;
+const EVENT_STATISTICS: u8 = 0x06;
 const EVENT_BASIC_CONFIG: u8 = 0x09;
 const EVENT_ACTIVATE_STA_REC: u8 = 0x0b;
 const EVENT_SCAN_DONE: u8 = 0x0f;
@@ -148,6 +149,18 @@ pub struct Endpoint {
     #[serde(default)]
     next_poll: u64,
     last_command: (u8, u8),
+    /// Frames the host gave the chip to transmit and frames the chip queued
+    /// for the host since power-on: GET_STATISTICS reports them. Every
+    /// transmitted frame reaches its modeled peer, so the chip's failure and
+    /// retry counters stay zero.
+    #[serde(default)]
+    transmitted_frames: u64,
+    #[serde(default)]
+    received_frames: u64,
+    /// The host's last TX_AMPDU setting. Every frame is delivered on its
+    /// own whatever it holds: the modeled link has no air time to share.
+    #[serde(default)]
+    transmit_aggregation: Option<bool>,
     /// The most recent accepted host commands, oldest first, bounded to
     /// COMMAND_HISTORY entries. A refused command fails the run with its
     /// identity and leaves no state behind.
@@ -258,6 +271,9 @@ impl Endpoint {
             "commands": self.commands,
             "ticks": self.ticks,
             "last_command": self.last_command,
+            "transmitted_frames": self.transmitted_frames,
+            "received_frames": self.received_frames,
+            "transmit_aggregation": self.transmit_aggregation,
             "history": self.history,
         })
     }
@@ -526,6 +542,7 @@ impl Endpoint {
         let padded = packet.len().div_ceil(4) * 4;
         packet.resize(padded + 4, 0);
         self.rx1.push_back(packet);
+        self.received_frames += 1;
         self.interrupt_status |= 4;
     }
 
@@ -625,6 +642,7 @@ impl Endpoint {
     }
 
     fn transmit_frame(&mut self, packet: &[u8]) -> Change {
+        self.transmitted_frames += 1;
         let frame = &packet[16..];
         let class = (packet[3] >> 2) & 0xf;
         // TX_DONE names the frame by the packet sequence number at 12, which
@@ -868,6 +886,10 @@ impl Endpoint {
                 }
             }
             0x08 if body.len() == 64 => events.push(Self::command_result(cid, sequence)),
+            // TX_AMPDU: one enable byte and three reserved.
+            0x23 if set && body.len() == 4 && body[0] <= 1 && body[1..] == [0; 3] => {
+                self.transmit_aggregation = Some(body[0] == 1);
+            }
             0x0a if body.is_empty() => events.push(Self::command_result(cid, sequence)),
             0x0b if body.len() == 4 => events.push(Self::command_result(cid, sequence)),
             0x13 if body.len() == 56 => {
@@ -1004,6 +1026,14 @@ impl Endpoint {
                     sequence,
                     &u32::from(rcpi).to_le_bytes(),
                 ));
+            }
+            // GET_STATISTICS: twelve 64-bit counters. Transmitted fragments
+            // lead and received fragments are the tenth.
+            0x82 if !set && body.is_empty() => {
+                let mut statistics = [0u8; 0x60];
+                statistics[..8].copy_from_slice(&self.transmitted_frames.to_le_bytes());
+                statistics[72..80].copy_from_slice(&self.received_frames.to_le_bytes());
+                events.push(Self::event(EVENT_STATISTICS, sequence, &statistics));
             }
             0xc1 if body.len() == 12 => {
                 if set {
@@ -2187,6 +2217,48 @@ mod tests {
         assert_eq!(transfer(&mut e, 0x34, false, &[], 20)[5], 9);
         assert_eq!(transfer(&mut e, 0x34, false, &[], 20)[5], 2);
         assert_eq!(read(&mut e, 0x50), 0);
+    }
+
+    #[test]
+    fn statistics_report_frame_counts_and_aggregation_is_recorded() {
+        let mut e = endpoint();
+        // TX_AMPDU takes one enable byte and three zero bytes, and answers
+        // with no event.
+        for body in [[2u8, 0, 0, 0], [1, 0, 0, 1]] {
+            let packet = command(0x23, true, 1, &body);
+            assert!(e.transfer(0x2c, true, &packet, packet.len()).is_err());
+        }
+        let packet = command(0x23, false, 1, &[1, 0, 0, 0]);
+        assert!(e.transfer(0x2c, true, &packet, packet.len()).is_err());
+        assert_eq!(e.transmit_aggregation, None);
+        let packet = command(0x23, true, 1, &[1, 0, 0, 0]);
+        transfer(&mut e, 0x2c, true, &packet, packet.len());
+        assert_eq!(e.transmit_aggregation, Some(true));
+        assert!(e.rx1.is_empty());
+
+        // GET_STATISTICS is a query without a body. Its event carries twelve
+        // 64-bit counters.
+        let packet = command(0x82, true, 7, &[]);
+        assert!(e.transfer(0x2c, true, &packet, packet.len()).is_err());
+        e.transmitted_frames = 0x1_0000_0005;
+        e.received_frames = 9;
+        let packet = command(0x82, false, 7, &[]);
+        transfer(&mut e, 0x2c, true, &packet, packet.len());
+        let event = e.rx1.back().unwrap();
+        assert_eq!(event[..8], [0x68, 0, 1, 0, EVENT_STATISTICS, 7, 0, 0]);
+        let counter = |index: usize| {
+            u64::from_le_bytes(event[8 + 8 * index..16 + 8 * index].try_into().unwrap())
+        };
+        assert_eq!(counter(0), 0x1_0000_0005);
+        assert_eq!(counter(9), 9);
+        for index in [1, 2, 3, 4, 5, 6, 7, 8, 10, 11] {
+            assert_eq!(counter(index), 0, "counter {index}");
+        }
+
+        // A power-off starts the counters and the setting over.
+        e.power_off(Some(&options()));
+        assert_eq!((e.transmitted_frames, e.received_frames), (0, 0));
+        assert_eq!(e.transmit_aggregation, None);
     }
 
     #[test]

@@ -339,6 +339,16 @@ impl Device for Connector {
     ) -> Option<&mut (dyn fujimod_emulator_devices::capability::LensApertureRing + 'static)> {
         Some(self)
     }
+    fn lens_zoom_ring(
+        &self,
+    ) -> Option<&(dyn fujimod_emulator_devices::capability::LensZoomRing + 'static)> {
+        Some(self)
+    }
+    fn lens_zoom_ring_mut(
+        &mut self,
+    ) -> Option<&mut (dyn fujimod_emulator_devices::capability::LensZoomRing + 'static)> {
+        Some(self)
+    }
     fn lens_mount(
         &self,
     ) -> Option<&(dyn fujimod_emulator_devices::capability::LensMount + 'static)> {
@@ -444,6 +454,26 @@ impl fujimod_emulator_devices::capability::LensApertureRing for Connector {
         match &self.lens {
             Some(lens) => lens.set_aperture_ring(f_tenths),
             None => Ok(()),
+        }
+    }
+}
+
+impl Connector {
+    /// The lens on the mount; none when the mount is empty.
+    fn mounted(&self) -> Option<&Port> {
+        self.lens.as_ref().filter(|_| self.attached)
+    }
+}
+
+impl fujimod_emulator_devices::capability::LensZoomRing for Connector {
+    fn zoom_step(&self) -> Result<u8, String> {
+        Ok(self.mounted().map_or(0, Port::zoom_step))
+    }
+    fn set_zoom_step(&mut self, step: u8) -> Result<(), String> {
+        match self.mounted() {
+            Some(lens) => lens.set_zoom_step(step),
+            None if step == 0 => Ok(()),
+            None => Err("the X-mount has no lens to zoom".into()),
         }
     }
 }

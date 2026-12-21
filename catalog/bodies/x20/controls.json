@@ -31,6 +31,25 @@
     ]
   },
   "analog_levels": 1024,
+  "boot": {
+    "sd": {
+      "hold": [
+        {
+          "id": "main_command_dial.press"
+        },
+        {
+          "id": "fn_button"
+        }
+      ]
+    },
+    "firmware_update": {
+      "hold": [
+        {
+          "id": "disp_back_button"
+        }
+      ]
+    }
+  },
   "controls": {
     "ae_button": {
       "name": "AE (autoexposure) button / Playback zoom in button",
@@ -238,10 +257,23 @@
       "location": "top",
       "manual_page": 4,
       "short_name": "MAIN DIAL",
+      "connection_ids": [
+        "controls-gpio-3-10"
+      ],
       "assignable": false,
-      "pushable": false,
+      "pushable": true,
       "default_function": "Rotate to set aperture or shutter speed and select items; press the center for operations such as switching the setting item in M mode.",
-      "mechanical": false
+      "mechanical": false,
+      "behavior": {
+        "kind": "dial",
+        "motion": {
+          "kind": "steps"
+        },
+        "press": {
+          "kind": "debug_key",
+          "name": "CMD_PUSH"
+        }
+      }
     },
     "mode_dial": {
       "name": "Mode dial",

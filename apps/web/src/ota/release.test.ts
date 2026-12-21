@@ -1,5 +1,11 @@
 import { expect, test } from 'vite-plus/test';
-import { loadOtaRelease, sdBootV2Firmware, sdBootV2SystemFolder } from './release';
+import {
+  loadOtaRelease,
+  sdBootV2AssetBase,
+  sdBootV2Firmware,
+  sdBootV2ReleaseTag,
+  sdBootV2SystemFolder,
+} from './release';
 
 const manifest = {
   firmware: 'X70-110',
@@ -19,12 +25,29 @@ function fetcher(body: unknown, init: ResponseInit = { status: 200 }) {
   return { urls, fetch: fetch as typeof globalThis.fetch };
 }
 
-test('the pinned release manifest is loaded from the release asset folder', async () => {
+test('the release manifest is loaded under the given release asset base', async () => {
   const { urls, fetch } = fetcher(manifest);
   const release = await loadOtaRelease('https://fujimod.com/releases/0.1.0/', 'X70-110', fetch);
   expect(urls).toEqual(['https://fujimod.com/releases/0.1.0/X70-110-latest.json']);
   expect(release.firmware).toBe('X70-110');
   expect(release.fs['/firmware.patch']).toEqual({ sha256: 'a'.repeat(64), size: 12 });
+});
+
+test('a camera resolves its manifest base through its owning release tag', () => {
+  const release = {
+    assetBase: 'https://fujimod.com/releases/v2/',
+    firmwareTags: { 'x70-110': 'v1', 'xe2s-111': 'v2' },
+    releaseBases: {
+      v1: 'https://fujimod.com/releases/v1/',
+      v2: 'https://fujimod.com/releases/v2/',
+    },
+  };
+  expect(sdBootV2ReleaseTag(release.firmwareTags, 'X70-110')).toBe('v1');
+  expect(sdBootV2AssetBase(release, 'X70-110')).toBe('https://fujimod.com/releases/v1/');
+  expect(sdBootV2AssetBase(release, 'X100VI-131')).toBe('https://fujimod.com/releases/v2/');
+  expect(sdBootV2AssetBase({ assetBase: 'https://fujimod.com/releases/v2/' }, 'X70-110')).toBe(
+    'https://fujimod.com/releases/v2/',
+  );
 });
 
 test('a manifest that names another firmware is refused', async () => {

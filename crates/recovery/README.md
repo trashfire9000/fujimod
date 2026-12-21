@@ -405,6 +405,17 @@ relocations. The crate loads these inputs with `include_bytes!` and
 inserts the supplied update's setup tables and updates absolute references,
 transfer size, CRC32, workspace and filesystem calls.
 
+`Recipe::bind_sd_card_zero_ranges` gives an XP4 FFINIT up to four DRAM ranges to
+zero before it enters RAM, for card images that leave zero-initialized storage
+off the card. The stage (`assets/sd-boot-v1-xp4-zero-ranges.generated.bin`, 104
+bytes, position-independent) goes into FFINIT's zero gap at file offset 0x3f00,
+after the fast SD card read's reservation. It zeroes each 32-byte-aligned range
+with word stores and then continues at `ffinit_enter_ram`. With the boot ROM's
+read, `ffinit_load`'s call of `ffinit_enter_ram` goes to the stage; with the
+fast read, its continuation word does, so a packed FFBOOT's stage runs first.
+Ranges must lie above the SRAM FFINIT runs in and clear of the payload and the
+64 KiB workspace above it. A card without ranges keeps every FFINIT byte.
+
 XP4 startup recipes can bind firmware reads to an immutable namespace embedded
 in `ffboot.bin`. The supplied update provides those bytes at card construction
 time. Startup reads only `ffinit.bin` and `ffboot.bin`; the update DAT on the

@@ -3,6 +3,7 @@ import type { D1Database } from '@cloudflare/workers-types';
 import worker, { serveOta, type ReleaseCache, type ReleaseStore } from '../worker.ts';
 
 const firmware = 'x70-110';
+const otherFirmware = 'xe2s-111';
 const release = {
   tag: 'v2',
   name: 'Release v2',
@@ -19,11 +20,14 @@ const manifest = {
     },
   },
 };
+const otherManifest = { ...manifest, firmware: otherFirmware, version: '1.0.0' };
 const storeName = 'BA7816BF.8F0';
+const olderStoreName = 'BA7816BF.8F1';
 const manifestUrl = `https://fujimod.com/ota/${firmware}/latest.json`;
-const releaseUrl = 'https://fujimod.com/ota/release.json';
+const bodiesUrl = 'https://fujimod.com/ota/bodies.json';
 const storeUrl = `https://fujimod.com/ota/store/${storeName}`;
 const manifestAsset = `${firmware}-latest.json`;
+const otherManifestAsset = `${otherFirmware}-latest.json`;
 const fetchedAt = 'x-fujimod-fetched-at';
 
 afterEach(() => {
@@ -40,9 +44,20 @@ function releaseList() {
       published_at: release.published_at,
       draft: false,
       prerelease: false,
-      assets: [{ name: 'patches.json', state: 'uploaded' }],
+      assets: [
+        { name: 'patches.json', state: 'uploaded' },
+        { name: manifestAsset, state: 'uploaded' },
+        { name: storeName, state: 'uploaded' },
+      ],
     },
   ];
+}
+
+function storedBodies() {
+  return {
+    bodies: { [firmware]: release },
+    assets: { 'patches.json': release.tag, [manifestAsset]: release.tag, [storeName]: release.tag },
+  };
 }
 
 function api(handler?: Handler): Handler {
@@ -79,11 +94,13 @@ function harness(
   } = {},
 ) {
   const known = new Map<string, Uint8Array>(settings.known);
-  if (settings.storedRelease !== null)
+  if (settings.storedRelease !== null) {
     known.set(
       'current',
       new TextEncoder().encode(JSON.stringify(settings.storedRelease ?? release)),
     );
+    known.set('bodies', new TextEncoder().encode(JSON.stringify(storedBodies())));
+  }
   const cached = settings.cached ?? new Map<string, Response>();
   const fetcher = vi.fn<typeof fetch>(async (input, init) => {
     const url = input instanceof Request ? input.url : input.toString();
@@ -146,7 +163,7 @@ function harness(
   };
 }
 
-test('the release lookup and manifest answer from a five-minute edge cache', async () => {
+test('the body release lookup and manifest answer from a five-minute edge cache', async () => {
   const clock = vi.spyOn(Date, 'now');
   const t0 = Date.parse('2026-11-01T00:00:00Z');
   clock.mockReturnValue(t0);
@@ -164,10 +181,11 @@ test('the release lookup and manifest answer from a five-minute edge cache', asy
   expect(h.apiCalls()).toHaveLength(1);
   expect(h.assetCalls(manifestAsset)).toHaveLength(1);
   expect(h.cached.has(manifestUrl)).toBe(true);
-  expect(h.cached.has(releaseUrl)).toBe(true);
+  expect(h.cached.has(bodiesUrl)).toBe(true);
   expect(h.cached.get(manifestUrl)?.headers.get(fetchedAt)).toBe(String(t0));
-  expect(h.cached.get(releaseUrl)?.headers.get('cache-control')).toContain('max-age=31536000');
+  expect(h.cached.get(bodiesUrl)?.headers.get('cache-control')).toContain('max-age=31536000');
   expect(h.known.get(`ota/manifest/${firmware}`)).toBeDefined();
+  expect(h.known.get('bodies')).toBeDefined();
 
   await h.request(`/ota/${firmware}/latest.json`);
   expect(h.apiCalls()).toHaveLength(1);
@@ -188,7 +206,7 @@ test('the release lookup and manifest answer from a five-minute edge cache', asy
   expect(head.headers.get('content-length')).toBe(String(JSON.stringify(manifest).length));
 });
 
-test('stale manifest and release copies answer while GitHub fails', async () => {
+test('stale manifest and body copies answer while GitHub fails', async () => {
   const clock = vi.spyOn(Date, 'now');
   const t0 = Date.parse('2026-11-01T00:00:00Z');
   clock.mockReturnValue(t0);
@@ -328,6 +346,7 @@ test('store files are fetched whole once and cached immutably', async () => {
   expect(first.headers.get('content-security-policy')).toBeTruthy();
   expect(h.apiCalls()).toHaveLength(1);
   expect(h.assetCalls(storeName)).toHaveLength(1);
+  expect(h.cached.has(bodiesUrl)).toBe(true);
   expect(h.known.get(`ota/store/${storeName}`)).toEqual(bytes);
   expect(h.cached.has(storeUrl)).toBe(true);
 
@@ -476,6 +495,103 @@ test('malformed OTA paths and write methods never reach GitHub', async () => {
   expect(h.fetcher).not.toHaveBeenCalled();
 });
 
+test('each body reads its manifest and store files from the newest release containing it', async () => {
+  const older = {
+    tag: 'v1',
+    name: 'Release v1',
+    published_at: '2026-10-01T00:00:00Z',
+    prerelease: false,
+  };
+  const releases = [
+    {
+      tag_name: older.tag,
+      name: older.name,
+      published_at: older.published_at,
+      draft: false,
+      prerelease: false,
+      assets: [
+        { name: 'patches.json', state: 'uploaded' },
+        { name: manifestAsset, state: 'uploaded' },
+        { name: otherManifestAsset, state: 'uploaded' },
+        { name: olderStoreName, state: 'uploaded' },
+      ],
+    },
+    {
+      tag_name: release.tag,
+      name: release.name,
+      published_at: release.published_at,
+      draft: false,
+      prerelease: false,
+      assets: [
+        { name: 'patches.json', state: 'uploaded' },
+        { name: manifestAsset, state: 'uploaded' },
+        { name: storeName, state: 'uploaded' },
+      ],
+    },
+  ];
+  const olderBytes = new Uint8Array([1, 2, 3]);
+  const newerBytes = new Uint8Array([4, 5, 6]);
+  const h = harness(
+    combine(
+      api(() => Response.json(releases)),
+      download(manifestAsset, () => Response.json(manifest)),
+      download(otherManifestAsset, () => Response.json(otherManifest)),
+      download(olderStoreName, () => new Response(olderBytes)),
+      download(storeName, () => new Response(newerBytes)),
+    ),
+  );
+
+  const x70 = await h.request(`/ota/${firmware}/latest.json`);
+  expect(x70.status).toBe(200);
+  expect(await x70.json()).toEqual(manifest);
+  expect(callUrl(h.assetCalls(manifestAsset)[0][0])).toContain(`/v2/${manifestAsset}`);
+
+  const xe2s = await h.request(`/ota/${otherFirmware}/latest.json`);
+  expect(xe2s.status).toBe(200);
+  expect(await xe2s.json()).toEqual(otherManifest);
+  expect(callUrl(h.assetCalls(otherManifestAsset)[0][0])).toContain(`/v1/${otherManifestAsset}`);
+
+  const olderStore = await h.request(`/ota/store/${olderStoreName}`);
+  expect(olderStore.status).toBe(200);
+  expect(new Uint8Array(await olderStore.arrayBuffer())).toEqual(olderBytes);
+  expect(callUrl(h.assetCalls(olderStoreName)[0][0])).toContain(`/v1/${olderStoreName}`);
+
+  const newerStore = await h.request(`/ota/store/${storeName}`);
+  expect(newerStore.status).toBe(200);
+  expect(new Uint8Array(await newerStore.arrayBuffer())).toEqual(newerBytes);
+  expect(callUrl(h.assetCalls(storeName)[0][0])).toContain(`/v2/${storeName}`);
+
+  const unknown = await h.request('/ota/unknown-100/latest.json');
+  expect(unknown.status).toBe(404);
+  expect(h.assetCalls('unknown-100-latest.json')).toHaveLength(0);
+  expect(h.apiCalls()).toHaveLength(1);
+  expect(h.cached.has(bodiesUrl)).toBe(true);
+});
+
+test('a manifest falls back to the newest patch release when no body manifest is advertised', async () => {
+  const h = harness(
+    combine(
+      api(() =>
+        Response.json([
+          {
+            tag_name: release.tag,
+            name: release.name,
+            published_at: release.published_at,
+            draft: false,
+            prerelease: false,
+            assets: [{ name: 'patches.json', state: 'uploaded' }],
+          },
+        ]),
+      ),
+      download(manifestAsset, () => Response.json(manifest)),
+    ),
+  );
+  const response = await h.request(`/ota/${firmware}/latest.json`);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual(manifest);
+  expect(callUrl(h.assetCalls(manifestAsset)[0][0])).toContain(`/v2/${manifestAsset}`);
+});
+
 test('timezone reports the Cloudflare request zone as JSON', async () => {
   const h = harness(() => undefined);
   const response = await h.request('/ota/timezone', { cf: { timezone: 'America/New_York' } });
@@ -526,7 +642,7 @@ test('the Worker sends OTA paths to the proxy and leaves static paths to assets'
     });
     expect(await zone.json()).toEqual({ timezone: null });
     expect(served).toEqual(['fujimod-ota']);
-    const internal = await worker.fetch(new Request('https://fujimod.com/ota/release.json'), env, {
+    const internal = await worker.fetch(new Request('https://fujimod.com/ota/bodies.json'), env, {
       waitUntil() {},
     });
     expect(internal.status).toBe(404);

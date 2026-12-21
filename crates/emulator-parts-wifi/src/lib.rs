@@ -79,7 +79,8 @@ impl WifiModule {
             endpoint.validate()?;
         }
         let mut bytes = [0; 0x112];
-        for (a, v) in [(0, 0x22), (1, 3), (8, 0x82)] {
+        // CCCR 0x13 bit 0: the card supports high-speed timing.
+        for (a, v) in [(0, 0x22), (1, 3), (8, 0x82), (0x13, 1)] {
             bytes[a] = v;
         }
         let endpoint = mt5931::Endpoint::new(options.mt5931.as_ref());
@@ -113,7 +114,12 @@ impl WifiModule {
         self.endpoint.next_host_poll(now)
     }
     fn writable(address: u32) -> bool {
-        matches!(address, 2 | 4 | 6 | 7 | 0x10 | 0x11 | 0x110 | 0x111)
+        matches!(address, 2 | 4 | 6 | 7 | 0x10 | 0x11 | 0x13 | 0x110 | 0x111)
+    }
+    /// CCCR 0x13 bit 1: the card drives the bus with high-speed timing. It
+    /// takes effect after the command that writes it.
+    pub fn high_speed(&self) -> bool {
+        self.bytes[0x13] & 2 != 0
     }
     fn known(address: u32) -> bool {
         Self::writable(address)
@@ -170,7 +176,8 @@ impl WifiModule {
                 || address == 2 && data & !2 != 0
                 || address == 4 && data & !3 != 0
                 || address == 6 && ![0, 1, 8].contains(&data)
-                || address == 7 && ![0, 2].contains(&data))
+                || address == 7 && ![0, 2].contains(&data)
+                || address == 0x13 && data & !3 != 0)
         {
             return Err("Unsupported Wi-Fi CCCR write".into());
         }
@@ -304,7 +311,12 @@ impl WifiModule {
                 }
             }
             Change::Byte(address, value) => {
-                self.bytes[address as usize] = value;
+                // The support bit of the bus speed register is read-only.
+                self.bytes[address as usize] = if address == 0x13 {
+                    value & 2 | 1
+                } else {
+                    value
+                };
                 if address == 2 {
                     self.bytes[3] = value;
                 } else if address == 6 && value == 8 {
@@ -350,6 +362,32 @@ mod tests {
         m.commit(p);
         assert_eq!(m.vendor(0x8c, false, &[], 4).unwrap().response, 0x8000);
         assert!(m.vendor(0x80, true, &payload, 512).is_err());
+    }
+    #[test]
+    fn bus_speed_register_enables_high_speed() {
+        let mut m = WifiModule::new(Options {
+            protocol: Protocol::Enumeration,
+            firmware_bytes: 0,
+            mt5931: None,
+        })
+        .unwrap();
+        let speed = 0x13 << 9;
+        assert_eq!(m.direct(speed).unwrap().response, 1);
+        assert!(!m.high_speed());
+        assert!(m.direct(0x80000000 | speed | 4).is_err());
+        let p = m.direct(0x80000000 | speed | 3).unwrap();
+        m.commit(p);
+        assert!(m.high_speed());
+        assert_eq!(m.direct(speed).unwrap().response, 3);
+        // The support bit is read-only.
+        let p = m.direct(0x80000000 | speed).unwrap();
+        m.commit(p);
+        assert!(!m.high_speed());
+        assert_eq!(m.direct(speed).unwrap().response, 1);
+        let p = m.direct(0x80000000 | speed | 2).unwrap();
+        m.commit(p);
+        m.power_off();
+        assert!(!m.high_speed());
     }
     #[test]
     fn enumeration_does_not_grant_vendor_io() {

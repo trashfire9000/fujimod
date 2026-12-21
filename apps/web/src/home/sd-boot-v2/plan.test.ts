@@ -142,6 +142,41 @@ test('the plan writes boot files, chosen card files, both manifests and one copy
   });
 });
 
+test('store files carry the release tag of the camera whose manifest names them', () => {
+  const card = ['FFBOOT.BIN', 'FFSYS.BIN', 'FM_EXR2.BIN'].map((path, index) =>
+    file(path, digest(String(index + 1)), 'EXR Processor II'),
+  );
+  const plan = sdBootV2Plan({
+    cameras: [camera('X70-110'), camera('XE2-411')],
+    card,
+    releases: new Map<string, SdBootV2Release>([
+      [
+        'X70-110',
+        {
+          firmware: 'X70-110',
+          version: '1',
+          fs: { '/firmware.patch': { sha256: digest('4'), size: 3 } },
+        },
+      ],
+      [
+        'XE2-411',
+        {
+          firmware: 'XE2-411',
+          version: '1',
+          fs: { '/firmware.patch': { sha256: digest('5'), size: 3 } },
+        },
+      ],
+    ]),
+    firmwareTags: { 'x70-110': 'v1', 'xe2-411': 'v2' },
+    excluded: new Set(),
+  });
+  expect(plan.problems).toEqual([]);
+  expect(plan.files.filter((entry) => entry.from === 'store')).toMatchObject([
+    { name: storeName(digest('4')), releaseTag: 'v1' },
+    { name: storeName(digest('5')), releaseTag: 'v2' },
+  ]);
+});
+
 test('missing boot files or release manifests stop the download', () => {
   const plan = sdBootV2Plan({
     cameras: [camera('X70-110')],

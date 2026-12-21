@@ -980,6 +980,13 @@ impl Memory {
         // the actual write must neither reject the write nor certify the page.
         Self::validate_span(&state.bindings, pointer, bytes, physical)
     }
+    /// A bus master wrote physical memory: the data caches of this memory
+    /// space, if any processor models one, record it.
+    pub(crate) fn bus_written(&self, physical: u64, bytes: usize) {
+        if let Some(lines) = self.shared.data_lines.get() {
+            lines.bus_written(physical, bytes);
+        }
+    }
     pub(crate) fn backing_written(
         &self,
         physical: u64,

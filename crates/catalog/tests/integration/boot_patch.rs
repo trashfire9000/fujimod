@@ -27,12 +27,14 @@ fn located_boot_patch_facts_resolve() {
     assert_eq!(second.expected, 0xe30b02ac);
     assert!(second.units.contains(&"section5".to_string()));
     let overlay = &facts.triggers[2];
-    assert_eq!(overlay.site, 0x9afcf4);
-    assert_eq!(overlay.expected, 0xe0800009);
+    assert_eq!(overlay.name, "overlay-progress");
+    assert_eq!(overlay.site, 0x9d9840);
+    assert_eq!(overlay.expected, 0xe0855003);
     assert_eq!(overlay.kind, BootPatchTriggerKind::Range);
-    assert_eq!(overlay.base_register.as_deref(), Some("r0"));
-    assert_eq!(overlay.length_register.as_deref(), Some("r9"));
-    assert_eq!(overlay.address_mask, Some(0xbfffffff));
+    assert_eq!(overlay.base_register.as_deref(), Some("r3"));
+    assert_eq!(overlay.length_register.as_deref(), Some("r5"));
+    assert_eq!(overlay.address_mask, Some(u32::MAX));
+    assert_eq!(overlay.access_alias, Some(0x4000_0000));
     assert_eq!(
         &overlay.units[second.units.len()..],
         ["overlay48", "overlay4a", "overlay4b"]
@@ -42,6 +44,15 @@ fn located_boot_patch_facts_resolve() {
     assert!(invalid.validate().is_err());
     invalid.triggers[2].address_mask = Some(0);
     assert!(invalid.validate().is_err());
+    for (alias, mask) in [(0, u32::MAX), (0x4000_0000, 0xbfff_ffff)] {
+        let mut invalid = facts.clone();
+        invalid.triggers[2].access_alias = Some(alias);
+        invalid.triggers[2].address_mask = Some(mask);
+        assert!(invalid.validate().is_err());
+    }
+    let mut once = facts.clone();
+    once.triggers[0].access_alias = Some(0x4000_0000);
+    assert!(once.validate().is_err());
 
     assert_eq!(facts.clears.len(), 6);
     let section5 = facts

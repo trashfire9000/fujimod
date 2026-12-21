@@ -1659,6 +1659,37 @@ mod tests {
         }
     }
 
+    /// The XP4 engine at 0xfff6e000 (X-S10 3.11 driver 0x011d8924..0x011d9814)
+    /// starts with +0x040 bit 0, raises GIC 105 when done, is acknowledged by
+    /// writing 1 to +0x06c, and reads +0x000 bit 0 set when stopped.
+    #[test]
+    fn every_xp4_body_finishes_the_fff6e000_engine_jobs() {
+        const ENGINE: u64 = 0xfff6_e000;
+        for (id, resolved) in xp4_configurations() {
+            let catalog = Catalog::new(&resolved).unwrap();
+            let blocks = catalog.register_blocks().unwrap();
+            let engine = blocks
+                .iter()
+                .find(|b| b["base"] == ENGINE)
+                .unwrap_or_else(|| panic!("{id}: no register block at {ENGINE:#x}"));
+            assert_eq!(engine["size"], 0x1000, "{id}");
+            assert_eq!(engine["idle"], json!([[0, 1]]), "{id}");
+            assert_eq!(
+                engine["job"],
+                json!({"start": [0x40, 1], "status": [0x6c, 1], "stop": null,
+                       "irq": 105, "ticks": 900_000}),
+                "{id}"
+            );
+            let storage = catalog.register_storage().unwrap();
+            assert!(
+                !storage
+                    .iter()
+                    .any(|&(a, b)| a < ENGINE + 0x1000 && b > ENGINE),
+                "{id}"
+            );
+        }
+    }
+
     #[test]
     fn xp4_bodies_run_at_the_processor_rate_unless_they_declare_their_own() {
         for (id, resolved) in xp4_configurations() {
@@ -1812,25 +1843,34 @@ mod tests {
         }
     }
 
-    /// Both X-T3 SD hosts are built, each with its own status interrupt; the
-    /// second slot is empty at power-on until a run puts its slot 2 card in.
+    /// Every X-T3 SD host is built. The slot hosts each have their own status
+    /// interrupt, and the second slot is empty at power-on until a run puts its
+    /// slot 2 card in. The third host, which stock programs for wireless
+    /// communication, has no located interrupt and nothing in its slot.
     #[test]
-    fn xt3_builds_both_sd_hosts_with_the_second_slot_empty() {
+    fn xt3_builds_every_sd_host_with_only_the_first_slot_filled() {
         let catalog = xt3();
         let fields = catalog.body_fields().unwrap();
-        let hosts: Vec<(u64, u64, bool)> = fields["sd_hosts"]
+        let hosts: Vec<(u64, Option<u64>, bool)> = fields["sd_hosts"]
             .as_array()
             .unwrap()
             .iter()
             .map(|host| {
                 (
                     host["options"]["base"].as_u64().unwrap(),
-                    host["irq"].as_u64().unwrap(),
+                    host["irq"].as_u64(),
                     host["card_absent"].as_bool().unwrap(),
                 )
             })
             .collect();
-        assert_eq!(hosts, [(0xfffc_4000, 230, false), (0xfffc_8000, 237, true)]);
+        assert_eq!(
+            hosts,
+            [
+                (0xfffc_4000, Some(230), false),
+                (0xfffc_8000, Some(237), true),
+                (0xfffc_c000, None, true)
+            ]
+        );
         let storage = catalog.register_storage().unwrap();
         for (base, ..) in hosts {
             assert!(
@@ -1901,7 +1941,7 @@ mod tests {
         let fields = Catalog::new(&resolved).unwrap().body_fields().unwrap();
         assert_eq!(
             fields["checksum_power_rules"],
-            json!({"echo_input_writes": [14], "stored_registers": [18]})
+            json!({"echo_input_writes": [14], "echo_write_masks": {"14": 0xc1}, "stored_registers": [18]})
         );
         let peer = &fields["checksum_power_spi"];
         let inputs = peer
@@ -1925,7 +1965,8 @@ mod tests {
             if let Some(peer) = fields.get("checksum_power_spi") {
                 peers += 1;
                 assert_eq!(peer.as_array().unwrap().len(), 9, "{id}");
-                if id != "xe4-201-handoff" {
+                // The X-E4 and the X-S10 declare the wake alarm their restart arms.
+                if id != "xe4-201-handoff" && !id.starts_with("xs10-") {
                     assert!(!fields.contains_key("checksum_power_alarm"), "{id}");
                 }
                 if !id.starts_with("xs10-") {

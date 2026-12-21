@@ -11872,6 +11872,17 @@
           "minimum": 0,
           "type": "integer"
         },
+        "timing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DataCacheTiming"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What line traffic costs the processor. A run that times its data\ncache charges these to virtual time; without them it cannot."
+        },
         "ways": {
           "description": "Associativity.",
           "format": "uint32",
@@ -11883,6 +11894,35 @@
         "line_bytes",
         "sets",
         "ways"
+      ],
+      "type": "object"
+    },
+    "DataCacheTiming": {
+      "additionalProperties": false,
+      "description": "Processor cycles of L1 data-cache line traffic, as camera measurements\nfit them.",
+      "properties": {
+        "fill_cycles": {
+          "description": "Cycles a load or an allocating store waits for a line fill.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "preload_fills": {
+          "description": "Preload (PLD) linefills the processor keeps in flight at once; a\npreload fills its line without stalling, and every fill takes the one\nmemory port in turn. Zero, the default, treats PLD as a no-op.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "write_back_cycles": {
+          "description": "Cycles a dirty victim's write-back costs.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "fill_cycles",
+        "write_back_cycles"
       ],
       "type": "object"
     },
@@ -25813,6 +25853,17 @@
             "integer",
             "null"
           ]
+        },
+        "wake_configuration": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WakeConfiguration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Stored configuration bytes that make the alarm wake boot as a normal\nstart, where the alarm boot tests them. The restart requires each byte to\nread `value` and writes none of them: storing them is a separate,\npersistent change the camera owner approves."
         }
       },
       "required": [
@@ -36221,6 +36272,54 @@
         }
       ]
     },
+    "WakeConfiguration": {
+      "additionalProperties": false,
+      "description": "Configuration bytes the stock alarm wake reads before it boots. With every\nbyte at `value` an alarm wake stores `boot_cause` and boots as a normal start\ninstead of resuming an interval session or cutting power again.",
+      "properties": {
+        "alarm_wake": {
+          "description": "Stock routine that tests the keys on an alarm wake.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "boot_cause": {
+          "description": "Boot cause the routine stores when every key holds the value.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "keys": {
+          "description": "Configuration keys: byte offsets from that address.",
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "pointer": {
+          "description": "Word holding the address of the configuration bytes in RAM.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "value": {
+          "description": "The value every key must hold.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "pointer",
+        "keys",
+        "value",
+        "alarm_wake",
+        "boot_cause"
+      ],
+      "type": "object"
+    },
     "WireSignal": {
       "description": "Named physical wire types.",
       "oneOf": [
@@ -36409,6 +36508,17 @@
         "model_code": {
           "type": "string"
         },
+        "protocol": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/XMountLensProtocol"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The link protocol a current lens reports; absent, protocol 1.00."
+        },
         "serial": {
           "type": "string"
         },
@@ -36550,6 +36660,25 @@
         "aperture_ring",
         "stabilizer",
         "closest_focus_cm"
+      ],
+      "type": "object"
+    },
+    "XMountLensProtocol": {
+      "additionalProperties": false,
+      "description": "A current lens's link protocol, as its records carry it.",
+      "properties": {
+        "command_families": {
+          "description": "The 50-byte supported command families bitmap in hex.",
+          "type": "string"
+        },
+        "record_revision": {
+          "description": "Identification record +0x5a..+0x68 in hex, the protocol version at\n+0x62 and +0x63.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "record_revision",
+        "command_families"
       ],
       "type": "object"
     },

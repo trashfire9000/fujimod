@@ -3,6 +3,7 @@
 use super::{RunFacts, Startup};
 use crate::host::{parse_gpio, parse_number, parse_stub, parse_timed_poke};
 use crate::mod_loader;
+use crate::post_mortem::{parse_dumps, parse_ranges};
 use fujimod_catalog_resolution::ResolvedConfiguration;
 use fujimod_emulator::board::Board;
 use fujimod_emulator_cpu::ExecutionPolicy;
@@ -1202,24 +1203,7 @@ impl fujimod_emulator_session::usb_host::UsbGuest for UsbRun<'_> {
 }
 
 /// Limit the memory allocated for any one physical dump.
-pub const DUMP_LIMIT: u64 = 16 << 20;
-
-fn parse_ranges(option: &str, spec: &str) -> Result<Vec<(u64, u64)>, String> {
-    spec.split(';')
-        .filter(|item| !item.trim().is_empty())
-        .map(|item| {
-            let (address, length) = item
-                .split_once(':')
-                .ok_or_else(|| format!("{option} item {item:?} is not ADDR:LEN"))?;
-            let address = parse_number(address.trim())?;
-            let length = parse_number(length.trim())?;
-            if length == 0 || address.checked_add(length).is_none() {
-                return Err(format!("{option} range {item:?} is empty or overflows"));
-            }
-            Ok((address, length))
-        })
-        .collect()
-}
+pub use crate::post_mortem::DUMP_LIMIT;
 
 /// Print the `--watch-reads` notes recorded since the last call.
 fn print_read_notes(board: &fujimod_emulator::board::Board, ticks_per_second: u64) {
@@ -1245,39 +1229,6 @@ fn print_write_notes(board: &fujimod_emulator::board::Board, ticks_per_second: u
     }
 }
 
-fn parse_dumps(spec: &str) -> Result<Vec<(u64, usize)>, String> {
-    let mut dumps = Vec::new();
-    for (address, length) in parse_ranges("--dump", spec)? {
-        if length > DUMP_LIMIT {
-            return Err(format!("--dump length {length:#x} exceeds {DUMP_LIMIT:#x}"));
-        }
-        if dumps.iter().any(|(known, _)| *known == address) {
-            return Err(format!("--dump address {address:#x} repeats"));
-        }
-        dumps.push((address, length as usize));
-    }
-    Ok(dumps)
-}
-
-fn print_hashes(
-    board: &fujimod_emulator::board::Board,
-    run_directory: &Path,
-    ranges: &[(u64, u64)],
-) {
-    if ranges.is_empty() {
-        return;
-    }
-    let mut lines = String::new();
-    for &(address, length) in ranges {
-        let line = board.range_digest(address, length).to_string();
-        eprintln!("FUJIMOD XP5 hash: {line}");
-        lines += &(line + "\n");
-    }
-    if let Err(error) = std::fs::write(run_directory.join("hash.jsonl"), lines) {
-        eprintln!("FUJIMOD XP5 hash: {error}");
-    }
-}
-
 /// Writes the requested dumps and prints the recorded PC entries; failures are logged, not returned.
 fn post_mortem(
     board: &fujimod_emulator::board::Board,
@@ -1285,22 +1236,7 @@ fn post_mortem(
     dumps: &[(u64, usize)],
     hashes: &[(u64, u64)],
 ) {
-    print_hashes(board, run_directory, hashes);
-    for &(address, length) in dumps {
-        let mut bytes = vec![0u8; length];
-        let path = run_directory.join(format!("dump-{address:x}.bin"));
-        match board
-            .inspect_physical(address, &mut bytes)
-            .map_err(|error| error.to_string())
-            .and_then(|()| std::fs::write(&path, &bytes).map_err(|error| error.to_string()))
-        {
-            Ok(()) => eprintln!(
-                "FUJIMOD XP5 dump: {address:#x}+{length:#x} -> {}",
-                path.display()
-            ),
-            Err(error) => eprintln!("FUJIMOD XP5 dump {address:#x}+{length:#x} failed: {error}"),
-        }
-    }
+    crate::post_mortem::report(board, run_directory, dumps, hashes, "XP5");
     for entry in board.pc_entries() {
         eprintln!("FUJIMOD XP5 pc-entry: {entry}");
     }

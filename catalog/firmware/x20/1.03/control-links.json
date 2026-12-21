@@ -1,0 +1,16 @@
+{
+  "$schema": "https://fujimod.com/schemas/control-links.schema.json",
+  "schema": 1,
+  "id": "x20-103-control-links",
+  "firmware_id": "x20-103",
+  "inputs": [
+    {
+      "id": "row-9",
+      "target": {
+        "kind": "control",
+        "control_id": "main_command_dial"
+      },
+      "basis": "The direct row for CMD_PUSH (event 43) on GPIO 3-10 is the main-command dial's center press; the X20 owner's manual presses the main-command dial to zoom in on the focus point in playback (page 65)."
+    }
+  ]
+}

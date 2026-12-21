@@ -142,7 +142,11 @@
         "model_code": "LX230A",
         "class_code": "FLZGW032",
         "serial": "EMU1680001",
-        "zoom_steps": 16
+        "zoom_steps": 16,
+        "protocol": {
+          "record_revision": "0148012102700271027189012200",
+          "command_families": "01807c83d70107800100710107002501070000000303000001030000000000800000ff073f00000000001f0001003800ff03"
+        }
       }
     }
   }

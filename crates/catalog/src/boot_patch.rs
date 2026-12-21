@@ -118,6 +118,10 @@ pub struct BootPatchTrigger {
     /// Mask applied to the base register before reporting a range.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub address_mask: Option<u32>,
+    /// Bits added to a reported address to reach its bytes, when stock copied
+    /// the range through this alias of the address it reports.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub access_alias: Option<u32>,
     /// Resident units and units streamed by this or earlier triggers.
     pub units: Vec<String>,
 }
@@ -230,18 +234,25 @@ impl FirmwareBootPatch {
                 &trigger.length_register,
                 trigger.address_mask,
             ) {
-                (BootPatchTriggerKind::Once, None, None, None) => {}
+                (BootPatchTriggerKind::Once, None, None, None)
+                    if trigger.access_alias.is_none() => {}
                 (BootPatchTriggerKind::Range, Some(base), Some(length), Some(mask))
-                    if register(base) && register(length) && mask != 0 => {}
+                    if register(base)
+                        && register(length)
+                        && mask != 0
+                        && trigger
+                            .access_alias
+                            .is_none_or(|alias| alias != 0 && mask == u32::MAX) => {}
                 (BootPatchTriggerKind::Range, _, _, _) => {
                     return Err(format!(
-                        "boot-patch: range trigger {} needs base and length registers and a nonzero address mask",
+                        "boot-patch: range trigger {} needs base and length registers, a nonzero \
+                         address mask, and an access alias only with a full mask",
                         trigger.name
                     ));
                 }
                 _ => {
                     return Err(format!(
-                        "boot-patch: once trigger {} names registers",
+                        "boot-patch: once trigger {} names range operands",
                         trigger.name
                     ));
                 }

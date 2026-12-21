@@ -337,7 +337,10 @@ export default function BodyPage(props: { body: Body }) {
                 />
                 <Show when={available()}>
                   <a class="body-release-link" href={latestReleasePath(model)}>
-                    <span>Fujimod {state.release?.release}</span>
+                    <span>
+                      Fujimod{' '}
+                      {state.release?.firmwareTags[release()?.id ?? ''] ?? state.release?.release}
+                    </span>
                     <span>Download &amp; install ›</span>
                   </a>
                 </Show>

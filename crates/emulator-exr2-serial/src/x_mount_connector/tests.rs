@@ -416,6 +416,71 @@ fn a_panel_aperture_ring_position_sets_the_mounted_lens_ring() {
 }
 
 #[test]
+fn a_panel_zoom_ring_signal_turns_the_mounted_lens_zoom() {
+    use fujimod_emulator_devices::capability::LensZoomRing;
+    use fujimod_emulator_devices::parts::switch_panel::{
+        Case, Circuit, Control, Signal, Spec, SwitchPanel,
+    };
+    let (mut lens, _, _, _) = setup();
+    // The XF18-55 lens data declares eight zoom steps.
+    lens.port
+        .as_ref()
+        .unwrap()
+        .replace(x_mount::Spec::preset("xf18-55").unwrap())
+        .unwrap();
+    let panel = SwitchPanel::new(Spec {
+        controls: vec![Control {
+            id: "zoom_ring".into(),
+            label: "Zoom ring".into(),
+            kind: "ring".into(),
+            positions: vec!["18".into(), "55".into()],
+            initial: "18".into(),
+            unavailable: None,
+        }],
+        circuits: vec![Circuit {
+            controls: vec!["zoom_ring".into()],
+            cases: [("18", 0), ("55", 7)]
+                .into_iter()
+                .map(|(position, step)| Case {
+                    positions: vec![position.into()],
+                    signals: vec![Signal::LensZoomRing {
+                        node: "lens".into(),
+                        step,
+                    }],
+                })
+                .collect(),
+        }],
+    })
+    .unwrap();
+    assert_eq!(lens.zoom_step().unwrap(), 0);
+    let next = panel.transition("zoom_ring", "55").unwrap();
+    for signal in next.signals().unwrap() {
+        match signal {
+            Signal::LensZoomRing { node, step } => {
+                assert_eq!(node, "lens");
+                lens.lens_zoom_ring_mut()
+                    .expect("the connector exposes its lens's zoom ring")
+                    .set_zoom_step(step)
+                    .unwrap();
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+    assert_eq!(lens.zoom_step().unwrap(), 7);
+    assert!(lens.set_zoom_step(8).is_err());
+    assert_eq!(lens.zoom_step().unwrap(), 7);
+}
+
+#[test]
+fn an_empty_mount_has_only_zoom_step_zero() {
+    use fujimod_emulator_devices::capability::LensZoomRing;
+    let (mut lens, _, _, _) = setup_mount(options(), false);
+    assert_eq!(lens.zoom_step().unwrap(), 0);
+    lens.set_zoom_step(0).unwrap();
+    assert!(lens.set_zoom_step(1).is_err());
+}
+
+#[test]
 fn a_mounted_lens_presents_its_contacts_before_power() {
     let mut options = options();
     options.contacts = vec![

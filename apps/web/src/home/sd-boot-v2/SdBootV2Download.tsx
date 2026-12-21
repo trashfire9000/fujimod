@@ -6,7 +6,7 @@ import { reportDownload } from '../../downloads/report.ts';
 import { shownError } from '@fujimod/emulator-ui/ui/shown-error';
 import type { Firmware } from '../../catalog';
 import type { ReleaseFiles } from '../../patch/release';
-import { loadOtaRelease, type SdBootV2Release } from '../../ota/release';
+import { loadOtaRelease, sdBootV2AssetBase, type SdBootV2Release } from '../../ota/release';
 import {
   sdBootV2For,
   sdBootV2Plan,
@@ -24,7 +24,10 @@ import './sd-card.css';
 
 export function SdBootV2Download(props: {
   selection?: { params: URLSearchParams; onChange: (models: readonly string[]) => void };
-  release?: ReleaseFiles;
+  release?: ReleaseFiles & {
+    firmwareTags?: Record<string, string>;
+    releaseBases?: Record<string, string>;
+  };
   catalog: readonly Firmware[];
 }) {
   const card = () => props.release?.sd_card_files ?? [];
@@ -76,7 +79,13 @@ export function SdBootV2Download(props: {
     return map;
   });
   const plan = createMemo(() =>
-    sdBootV2Plan({ cameras: chosen(), card: card(), releases: loaded(), excluded: excluded() }),
+    sdBootV2Plan({
+      cameras: chosen(),
+      card: card(),
+      releases: loaded(),
+      excluded: excluded(),
+      firmwareTags: props.release?.firmwareTags,
+    }),
   );
   const pending = () => chosen().some((camera) => !releases().has(camera.id));
   function choose(camera: CardCamera, checked: boolean) {
@@ -97,7 +106,7 @@ export function SdBootV2Download(props: {
     for (const { id } of selection) {
       if (requested.has(id)) continue;
       requested.add(id);
-      void loadOtaRelease(props.release.assetBase, id)
+      void loadOtaRelease(sdBootV2AssetBase(props.release, id), id)
         .catch((reason: unknown) => Error(shownError(reason)))
         .then((value) => setReleases((map) => new Map(map).set(id, value)));
     }
@@ -120,6 +129,7 @@ export function SdBootV2Download(props: {
     try {
       const zip = await buildCard(plan().files, {
         assetBase: release.assetBase,
+        releaseBases: release.releaseBases,
         progress: (done, total) => setProgress(`${formatBytes(done)} of ${formatBytes(total)}`),
       });
       downloadBlob(zip, `fujimod-sd-card-${release.release}.zip`);

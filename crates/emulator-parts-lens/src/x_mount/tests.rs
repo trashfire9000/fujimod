@@ -628,6 +628,50 @@ fn aperture_ring_changes_raise_status_until_the_ring_is_read() {
 }
 
 #[test]
+fn a_lens_without_a_ring_reads_a_and_refuses_every_stop() {
+    let mut spec = Spec::preset("xf18-55").unwrap();
+    spec.optics.aperture_ring = false;
+    assert!(spec.ring_stops().is_empty());
+    let mut port = Port::with_timing(spec, timing(), ApertureStateLayout::DriveField, TPS).unwrap();
+    let mut time = 0;
+    powered(&port, &mut time);
+    port.set_aperture_ring(0).unwrap();
+    assert_eq!(
+        port.set_aperture_ring(56).unwrap_err(),
+        "lens XF18-55mmF2.8-4 R LM OIS has no aperture ring"
+    );
+    assert_eq!(
+        request(&mut port, family::APERTURE_RING, 0, &mut time).unwrap(),
+        0
+    );
+    assert_eq!(
+        request(&mut port, family::STATUS, 0, &mut time).unwrap() & 0x10,
+        0
+    );
+}
+
+#[test]
+fn the_identification_record_says_whether_the_body_sets_the_aperture() {
+    for name in ["xf18-55", "prime", "xf23", "xf16-80"] {
+        assert_eq!(Spec::preset(name).unwrap().identification[0x64] & 0x02, 0);
+    }
+    let mut description = Description::preset("xf18-55").unwrap();
+    description.optics.aperture_ring = false;
+    let ringless = Spec::invented(&description).unwrap();
+    assert_eq!(ringless.identification[0x64] & 0x02, 0x02);
+    let captured = Spec::load(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../catalog/parts/xf23mmf1.4-r-lens"),
+    )
+    .unwrap();
+    assert_eq!(captured.identification[0x64] & 0x02, 0);
+    let xc =
+        Spec::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../catalog/parts/xc16-50-lens"))
+            .unwrap();
+    assert!(xc.ring_stops().is_empty());
+    assert_eq!(xc.identification[0x64] & 0x02, 0x02);
+}
+
+#[test]
 fn configured_part_data_and_message_order_determine_replies() {
     let mut spec = Spec::preset("xf18-55").unwrap();
     spec.link.parameters = 0x1234;
@@ -1236,7 +1280,8 @@ fn the_lens_data_gives_the_x_t5_focal_length_and_f_number_tables() {
     let read = configuration(&spec);
     assert_eq!((read(0x720f80), read(0x720f82)), (1, 16));
     assert_eq!(u16_at(&read, 0x722134), 230);
-    assert_eq!(u16_at(&read, 0x7221fd), 230);
+    // The 35 mm-equivalent table, as a captured XF23mm F1.4 R record gives it.
+    assert_eq!(u16_at(&read, 0x7221fd), 350);
     assert_eq!((read(0x7222c8), read(0x72232d)), (0, 15));
     let f = |z: u32, c: u32| u16_at(&read, 0x722530 + 2 * read(0x734600 + 31 * z + c) as u32);
     assert_eq!(f(0, 0), 280);
@@ -1250,10 +1295,146 @@ fn the_lens_data_gives_the_x_t5_focal_length_and_f_number_tables() {
     assert_eq!((read(0x720f80), read(0x720f82)), (8, 19));
     assert_eq!(u16_at(&read, 0x722134), 180);
     assert_eq!(u16_at(&read, 0x722134 + 2 * 7), 550);
+    assert_eq!(u16_at(&read, 0x7221fd), 270);
+    assert_eq!(u16_at(&read, 0x7221fd + 2 * 7), 830);
     let f = |z: u32, c: u32| u16_at(&read, 0x722530 + 2 * read(0x734600 + 31 * z + c) as u32);
     assert_eq!(f(0, read(0x7222c8) as u32), 280);
     assert_eq!(f(7, read(0x7222c8 + 7) as u32), 400);
     assert_eq!(f(7, read(0x72232d + 7) as u32), 2200);
+}
+
+#[test]
+fn a_generated_lens_gives_its_35mm_equivalent_focal_length_beside_the_optical_one() {
+    let directory =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../catalog/parts/xf50mmf1.0-r-wr-lens");
+    let document: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(directory.join("part.json")).unwrap()).unwrap();
+    let spec = Spec::invented(&description_from_document(document).unwrap()).unwrap();
+    let read = configuration(&spec);
+    assert_eq!(u16_at(&read, 0x722134), 500);
+    assert_eq!(u16_at(&read, 0x7221fd), 750);
+}
+
+#[test]
+fn a_lens_declaring_a_current_protocol_reports_it_as_a_captured_lens_does() {
+    // An X-E2S 1.11 (0x00966ed4) compares record +0x62/+0x63 with its own
+    // protocol, 2.50: a 1.00 lens draws THE NEW LENS FIRMWARE IS AVAILABLE,
+    // 2.30 (the captured XF23mmF1.4 R) does not.
+    let part = |name: &str| {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../catalog/parts")
+            .join(name)
+    };
+    let document: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(part("xf50mmf1.0-r-wr-lens").join("part.json")).unwrap(),
+    )
+    .unwrap();
+    let invented = Spec::invented(&description_from_document(document).unwrap()).unwrap();
+    let captured = Spec::load(&part("xf23mmf1.4-r-lens")).unwrap();
+    let record = &invented.identification;
+    assert_eq!(record[0x5a..0x68], captured.identification[0x5a..0x68]);
+    assert_eq!((record[0x62], record[0x63]), (2, 0x30));
+    assert_eq!(&record[0x10..0x1f], b"XF50mmF1.0 R WR");
+    assert_eq!(
+        record.iter().fold(0u8, |sum, byte| sum.wrapping_add(*byte)),
+        0
+    );
+    let families = |spec: &Spec| {
+        (0..50)
+            .map(|at| configuration(spec)(0x7200bf + at))
+            .collect::<Vec<u8>>()
+    };
+    assert_eq!(families(&invented), families(&captured));
+    assert!(families(&invented).iter().any(|byte| *byte != 0));
+}
+
+#[test]
+fn a_captured_lens_holds_the_35mm_equivalent_table_the_generator_writes() {
+    let directory =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../catalog/parts/xf23mmf1.4-r-lens");
+    let spec = Spec::load(&directory).unwrap();
+    let read = configuration(&spec);
+    assert_eq!(u16_at(&read, 0x722134), 230);
+    assert_eq!(u16_at(&read, 0x7221fd), 350);
+}
+
+#[test]
+fn zoom_state_answers_the_zoom_ring_step_in_the_low_byte() {
+    // XP5 and XP4 bodies load the reply payload as a little-endian halfword:
+    // X-M5 1.30 0x01685c48 takes the aperture stop from its high byte (reply
+    // +5) and the fraction from its low byte (+4). The zoom getter takes the
+    // integer step from +4 and the signed fraction from +5, so the step is the
+    // low byte and the fraction, zero on a resting ring, the high byte.
+    let mut time = 0;
+    let mut port = started(&mut time);
+    time = 22 * MS;
+    assert_eq!(port.zoom_steps(), 8);
+    assert_eq!(
+        request(&mut port, family::ZOOM_STATE, 0, &mut time).unwrap(),
+        0
+    );
+    port.set_zoom_step(5).unwrap();
+    assert_eq!(
+        request(&mut port, family::ZOOM_STATE, 0, &mut time).unwrap(),
+        5
+    );
+    port.set_zoom_step(7).unwrap();
+    assert!(port.set_zoom_step(8).is_err());
+    assert_eq!(port.zoom_step(), 7);
+    assert_eq!(
+        request(&mut port, family::ZOOM_STATE, 0, &mut time).unwrap(),
+        7
+    );
+}
+
+#[test]
+fn the_zoom_ring_survives_power_loss_and_checkpoints() {
+    let mut time = 0;
+    let port = started(&mut time);
+    port.set_zoom_step(3).unwrap();
+    time += MS;
+    port.tick(time, off());
+    assert_eq!(port.zoom_step(), 3);
+    powered(&port, &mut time);
+    assert_eq!(port.zoom_step(), 3);
+    let saved = port.checkpoint().unwrap();
+    let mut restored = lens();
+    restored.restore_checkpoint(&saved).unwrap();
+    assert_eq!(restored.zoom_step(), 3);
+    let mut json = port.save();
+    let mut from_json = lens();
+    from_json.restore(&json).unwrap();
+    assert_eq!(from_json.zoom_step(), 3);
+    // A state saved before the zoom ring was modeled rests at the short end.
+    json["state"].as_object_mut().unwrap().remove("zoom_step");
+    from_json.restore(&json).unwrap();
+    assert_eq!(from_json.zoom_step(), 0);
+    // A step the lens does not have is refused.
+    json["state"]["zoom_step"] = 8.into();
+    assert!(from_json.restore(&json).is_err());
+}
+
+#[test]
+fn a_prime_has_only_zoom_step_zero() {
+    let mut time = 0;
+    let mut port = started_with(
+        Port::with_timing(
+            Spec::preset("xf23").unwrap(),
+            timing(),
+            ApertureStateLayout::StopByte,
+            TPS,
+        )
+        .unwrap(),
+        &mut time,
+    );
+    time = 22 * MS;
+    assert_eq!(port.zoom_steps(), 1);
+    port.set_zoom_step(0).unwrap();
+    assert!(port.set_zoom_step(1).is_err());
+    assert_eq!(
+        request(&mut port, family::ZOOM_STATE, 0, &mut time).unwrap(),
+        0
+    );
 }
 
 #[test]
@@ -1300,6 +1481,30 @@ fn the_lens_data_focus_sensitivity_makes_a_depth_of_focus_a_short_distance() {
         1848 / (u32::from(u16_at(&read, 0x722640)) * u32::from(u16_at(&read, 0x731b00)) / 1000),
         54
     );
+}
+
+#[test]
+fn the_lens_data_distance_table_falls_to_the_closest_focus_at_every_zoom_step() {
+    for name in ["xf18-55", "prime", "xf23"] {
+        let spec = Spec::preset(name).unwrap();
+        let read = configuration(&spec);
+        let steps = u32::from(read(0x720f80));
+        let closest_mm = u32::from(spec.optics.closest_focus_cm) * 10;
+        for zoom in 0..steps {
+            let distances: Vec<u16> = (0..19)
+                .map(|k| u16_at(&read, 0x72b100 + 38 * zoom + 2 * k))
+                .collect();
+            assert!(
+                distances.windows(2).all(|pair| pair[0] > pair[1]),
+                "{name} zoom {zoom}: {distances:?}"
+            );
+            let near = u32::from(distances[18]);
+            assert!(
+                near >= closest_mm && near < 65_535,
+                "{name} zoom {zoom}: {distances:?}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -1469,6 +1674,7 @@ fn catalog_lenses_load_and_invented_records_match_the_generator() {
             && description.id != "xf23mmf2.8-r-wr-lens"
             && description.id != "xf23mmf1.4-r-lens"
             && description.id != "xf50mmf1.0-r-wr-lens"
+            && description.id != "xc16-50-lens"
         {
             continue;
         }
@@ -1479,7 +1685,6 @@ fn catalog_lenses_load_and_invented_records_match_the_generator() {
                 description.identity.as_ref().unwrap(),
                 &description.optics,
                 &description.motion,
-                &description.id,
                 &description.name,
             )
             .unwrap();
@@ -1511,7 +1716,7 @@ fn catalog_lenses_load_and_invented_records_match_the_generator() {
             }
         }
     }
-    assert_eq!(seen, 6);
+    assert_eq!(seen, 7);
 }
 
 fn synthetic_page(seed: u8) -> Vec<u8> {

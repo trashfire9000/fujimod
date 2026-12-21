@@ -5,6 +5,7 @@ const FLASH_APERTURE_BYTES: u64 = 0x08000000;
 pub mod preload;
 pub mod sd_card_fast_read;
 mod sd_loader;
+pub mod zero_ranges;
 
 /// How FFINIT reads FFBOOT. An X-T3 (5.11) reached live view in about 5 s
 /// with `Fast` and a bound packed FFBOOT stage, against about 35 s to the

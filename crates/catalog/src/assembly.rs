@@ -658,6 +658,27 @@ pub struct XMountLensIdentity {
     pub serial: String,
     #[serde(default = "one")]
     pub zoom_steps: u8,
+    /// The link protocol a current lens reports; absent, protocol 1.00.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protocol: Option<XMountLensProtocol>,
+}
+
+/// A current lens's link protocol, as its records carry it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "schema", schemars(deny_unknown_fields))]
+#[cfg_attr(
+    all(target_arch = "wasm32", not(target_os = "emscripten")),
+    derive(tsify::Tsify),
+    tsify(hashmap_as_object, missing_as_null)
+)]
+pub struct XMountLensProtocol {
+    /// Identification record +0x5a..+0x68 in hex, the protocol version at
+    /// +0x62 and +0x63.
+    pub record_revision: String,
+    /// The 50-byte supported command families bitmap in hex.
+    pub command_families: String,
 }
 fn one() -> u8 {
     1

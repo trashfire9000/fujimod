@@ -14,8 +14,8 @@ pub struct Panel {
     pub confirmation: super::contact_driver::Spec,
 }
 use fujimod_emulator_devices::capability::{
-    AnalogInputs, GpioInputs, GravityInput, LensApertureRing, LensMount, ProximityInput,
-    SerialStatus, TouchPanel,
+    AnalogInputs, GpioInputs, GravityInput, LensApertureRing, LensMount, LensZoomRing,
+    ProximityInput, SerialStatus, TouchPanel,
 };
 
 /// Host-visible controls and their current positions.
@@ -31,9 +31,15 @@ pub struct ControlState {
 }
 
 impl Session {
+    /// Each board node once. Several names can share a node: EXR II folds
+    /// every DMA channel's node, the X-mount lens's among them, into its
+    /// controller's.
+    fn distinct_nodes(&self) -> std::collections::BTreeSet<usize> {
+        self.nodes.values().copied().collect()
+    }
     /// The one node whose device is a lens mount.
     fn lens_mount_node(&self) -> Result<usize, String> {
-        let mut mounts = self.nodes.values().copied().filter(|&node| {
+        let mut mounts = self.distinct_nodes().into_iter().filter(|&node| {
             self.board
                 .inspect_capability::<dyn LensMount, _>(node, |_| Ok(()))
                 .is_ok()
@@ -43,6 +49,33 @@ impl Session {
             return Err("this body has more than one lens mount".into());
         }
         Ok(node)
+    }
+    /// The one node whose device turns a mounted lens's zoom ring.
+    fn lens_zoom_ring_node(&self) -> Result<usize, String> {
+        let mut rings = self.distinct_nodes().into_iter().filter(|&node| {
+            self.board
+                .inspect_capability::<dyn LensZoomRing, _>(node, |_| Ok(()))
+                .is_ok()
+        });
+        let node = rings.next().ok_or("this body has no lens zoom ring")?;
+        if rings.next().is_some() {
+            return Err("this body has more than one lens zoom ring".into());
+        }
+        Ok(node)
+    }
+    /// The mounted lens's zoom step, 0 at the short end.
+    pub fn lens_zoom_step(&self) -> Result<u8, String> {
+        self.board
+            .inspect_capability::<dyn LensZoomRing, _>(self.lens_zoom_ring_node()?, |ring| {
+                ring.zoom_step()
+            })
+    }
+    /// Turn the mounted lens's zoom ring to a step, as a photographer does
+    /// with the body on. A step the lens does not have is refused.
+    pub fn set_lens_zoom_step(&mut self, step: u8) -> Result<(), String> {
+        let node = self.lens_zoom_ring_node()?;
+        self.board
+            .edit_capability::<dyn LensZoomRing, _>(node, |ring| ring.set_zoom_step(step))
     }
     /// Take the lens off the body's mount, as a photographer does with the body on.
     pub fn detach_lens(&mut self) -> Result<(), String> {
@@ -209,6 +242,12 @@ impl Session {
                         |ring| ring.aperture_ring().map(|_| ()),
                     )?;
                 }
+                Signal::LensZoomRing { node, .. } => {
+                    self.board
+                        .inspect_capability::<dyn LensZoomRing, _>(self.node(node)?, |ring| {
+                            ring.zoom_step().map(|_| ())
+                        })?;
+                }
             }
         }
         for (node, changes) in pins {
@@ -259,6 +298,12 @@ impl Session {
                     self.board
                         .edit_capability::<dyn LensApertureRing, _>(self.node(node)?, |ring| {
                             ring.set_aperture_ring(*value)
+                        })?;
+                }
+                Signal::LensZoomRing { node, step } => {
+                    self.board
+                        .edit_capability::<dyn LensZoomRing, _>(self.node(node)?, |ring| {
+                            ring.set_zoom_step(*step)
                         })?;
                 }
             }

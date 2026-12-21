@@ -148,7 +148,7 @@
       "group": "photography",
       "icon": "mod-zone-focus-item",
       "title": "ZONE FOCUS",
-      "path": ["SHOOTING MENU", "FUJIMOD"],
+      "path": ["SHOOTING MENU"],
       "summary": "Show the focus distance, the near and far limits of sharp focus and the hyperfocal distance on the shooting display, and set the hyperfocal distance with a button.",
       "card": null,
       "attached": false,
@@ -309,7 +309,7 @@
       "group": "photography",
       "icon": "mod-pixel-map-item",
       "title": "PIXEL MAPPING",
-      "path": ["SHOOTING MENU", "FUJIMOD"],
+      "path": ["SHOOTING MENU"],
       "summary": "Hide hot and stuck pixels in every photo, RAW and JPEG, from a list made with lens-cap test shots.",
       "card": "pixel_map_item",
       "attached": false,
@@ -397,7 +397,7 @@
       "id": "digital_focal_length",
       "group": "photography",
       "icon": "tele-conv",
-      "title": "DIGITAL TELE-CONV.",
+      "title": "DIGITAL FOCAL LENGTH",
       "path": ["SHOOTING MENU"],
       "summary": "Choose a focal length that stays selected.",
       "card": "digital_tele_conv",
@@ -405,7 +405,7 @@
       "media_cards": ["digital_tele_conv"],
       "controls": [
         {
-          "title": "DIGITAL TELE-CONV.",
+          "title": "DIGITAL FOCAL LENGTH",
           "primary": true,
           "card": "digital_tele_conv",
           "choices": [
@@ -439,7 +439,7 @@
       "group": "photography",
       "icon": "raw-tele",
       "title": "RAW Teleconverter",
-      "path": ["SHOOTING MENU", "DIGITAL TELE-CONV."],
+      "path": ["SHOOTING MENU", "DIGITAL FOCAL LENGTH"],
       "summary": "Use the digital teleconverter with RAW and RAW+JPEG pictures.",
       "card": null,
       "attached": true,
@@ -532,7 +532,7 @@
     {
       "id": "monochromatic_color",
       "group": "photography",
-      "icon": "white-balance",
+      "icon": "mod-monochromatic-color-item",
       "title": "MONOCHROMATIC COLOR",
       "path": ["SHOOTING MENU"],
       "summary": "Tone monochrome photographs warm or cool, magenta or green.",
@@ -763,7 +763,7 @@
       "icon": "interval",
       "title": "INTERVAL TIMER SHOOTING",
       "path": ["SHOOTING MENU"],
-      "summary": "Choose ∞ for NUMBER OF TIMES to keep interval shooting until you cancel it, as on the X100VI.",
+      "summary": "Choose ∞ for NUMBER OF TIMES to keep interval shooting until you cancel it, keep exposures within the interval, and smooth exposure changes between frames, as on the X100VI.",
       "card": "interval_timer_shooting",
       "attached": false,
       "media_cards": ["interval_timer_shooting"],
@@ -777,7 +777,7 @@
     {
       "id": "framing_guideline",
       "group": "photography",
-      "icon": "golden-ratio",
+      "icon": "mod-shape-guideline-item",
       "title": "FRAMING GUIDELINE",
       "path": ["SHOOTING MENU", "SHAPE & ASPECT"],
       "summary": "Choose a guide to display in the shooting view, including Golden Ratio, four Golden Spiral focal points and Dynamic Symmetry.",
@@ -941,6 +941,23 @@
       }
     },
     {
+      "id": "video_bitrate",
+      "group": "videography",
+      "icon": "movie",
+      "title": "VIDEO BITRATE",
+      "path": ["SHOOTING MENU", "MOVIE SET-UP"],
+      "summary": "Record smaller 1080p movies at 24, 16 or 12 Mbps instead of 36.",
+      "card": "video_bitrate_item",
+      "attached": false,
+      "media_cards": ["video_bitrate_item"],
+      "controls": [],
+      "credits": {
+        "premiere": false,
+        "inspired": [],
+        "thanks": []
+      }
+    },
+    {
       "id": "desqueeze",
       "group": "videography",
       "icon": "mod-shape-desqueeze-item",
@@ -1007,7 +1024,7 @@
     {
       "id": "hdmi_output",
       "group": "videography",
-      "icon": "hdmi",
+      "icon": "mod-hdmi-rec-behavior-item",
       "title": "HDMI OUTPUT",
       "path": ["SET-UP"],
       "summary": "Display the shooting view on an HDMI device.",
@@ -1085,12 +1102,70 @@
       }
     },
     {
+      "id": "recipe_qr_export",
+      "group": "recipes",
+      "icon": "recipes",
+      "title": "SHOW QR CODE",
+      "path": ["SHOOTING MENU", "EDIT/SAVE CUSTOM SETTING", "FAVORITES", "{favorite}"],
+      "summary": "Display a QR code to share the saved recipe.",
+      "card": null,
+      "attached": false,
+      "media_cards": [],
+      "controls": [],
+      "credits": {
+        "premiere": false,
+        "inspired": [],
+        "thanks": []
+      }
+    },
+    {
+      "id": "recipe_qr_import",
+      "group": "recipes",
+      "icon": "mod-recipe-qr-scan-item",
+      "title": "QR CODE SCANNER",
+      "path": ["DRIVE"],
+      "summary": "Scan a QR code to add a recipe to the library or apply FujiMod settings.",
+      "card": null,
+      "attached": false,
+      "media_cards": ["recipe_qr_detect_when_item"],
+      "controls": [
+        {
+          "title": "DETECT WHEN",
+          "primary": false,
+          "card": "recipe_qr_detect_when_item",
+          "choices": [
+            {
+              "label": "FOCUS LOCK",
+              "stock": false,
+              "icon": null
+            },
+            {
+              "label": "FULL PRESS",
+              "stock": false,
+              "icon": null
+            },
+            {
+              "label": "CONTINUOUS",
+              "stock": false,
+              "icon": null
+            }
+          ],
+          "actions": []
+        }
+      ],
+      "credits": {
+        "premiere": false,
+        "inspired": [],
+        "thanks": []
+      }
+    },
+    {
       "id": "film_simulation",
       "group": "recipes",
       "icon": "film",
       "title": "FILM SIMULATION",
       "path": ["SHOOTING MENU"],
-      "summary": "Simulate the effects of additional types of film. Create your own film simulations in FILM EDITOR.",
+      "summary": "Simulate the effects of additional types of film. Create your own film simulations in EDIT/SAVE FILM SIMULATION.",
       "card": "film_simulation",
       "attached": false,
       "media_cards": ["film_simulation"],
@@ -1144,8 +1219,8 @@
       "id": "hide_films",
       "group": "recipes",
       "icon": "mod-hide-films-item",
-      "title": "HIDE FILMS",
-      "path": ["SHOOTING MENU", "FUJIMOD"],
+      "title": "HIDE FILM SIMULATION",
+      "path": ["SHOOTING MENU"],
       "summary": "Choose which film simulations appear in the pickers.",
       "card": "hide_films_item",
       "attached": false,
@@ -1161,7 +1236,7 @@
       "id": "film_editor",
       "group": "recipes",
       "icon": "mod-film-editor-item",
-      "title": "FILM EDITOR",
+      "title": "EDIT/SAVE FILM SIMULATION",
       "path": ["SHOOTING MENU"],
       "summary": "Create and edit your own film simulations, saved as files on the memory card.",
       "card": "film_editor_item",
@@ -1179,7 +1254,7 @@
       "group": "recipes",
       "icon": "mod-recipe-exif-item",
       "title": "RECIPE IN EXIF",
-      "path": ["SHOOTING MENU", "FUJIMOD"],
+      "path": ["SET-UP", "SAVE DATA SET-UP"],
       "summary": "Write the active recipe's name and settings into each photo, so shared pictures carry their recipe.",
       "card": "recipe_exif_item",
       "attached": false,
@@ -1241,7 +1316,7 @@
       "id": "noise_reduction",
       "group": "recipes",
       "icon": "noise-reduction",
-      "title": "NOISE REDUCTION",
+      "title": "HIGH ISO NR",
       "path": ["SHOOTING MENU"],
       "summary": "Choose how much luminance and color noise reduction is applied to still pictures.",
       "card": "noise_reduction",
@@ -1249,10 +1324,35 @@
       "media_cards": ["noise_reduction"],
       "controls": [
         {
-          "title": "NOISE REDUCTION",
+          "title": "HIGH ISO NR",
           "primary": true,
           "card": "noise_reduction",
           "choices": [
+            {
+              "label": "+2",
+              "stock": true,
+              "icon": null
+            },
+            {
+              "label": "+1",
+              "stock": true,
+              "icon": null
+            },
+            {
+              "label": "0",
+              "stock": true,
+              "icon": null
+            },
+            {
+              "label": "-1",
+              "stock": true,
+              "icon": null
+            },
+            {
+              "label": "-2",
+              "stock": true,
+              "icon": null
+            },
             {
               "label": "LUMA NR OFF",
               "stock": false,
@@ -1306,7 +1406,7 @@
       "icon": "tone-steps",
       "title": "Tone Steps",
       "path": ["SHOOTING MENU"],
-      "summary": "Choose half steps for HIGHLIGHT TONE and SHADOW TONE, and COLOR beyond ±2.",
+      "summary": "Choose half steps for HIGHLIGHT TONE and SHADOW TONE up to +4, and COLOR beyond ±2.",
       "card": null,
       "attached": false,
       "media_cards": ["3"],
@@ -1376,7 +1476,7 @@
       "group": "recipes",
       "icon": "mod-color-chrome-effect-item",
       "title": "Color Chrome",
-      "path": ["SHOOTING MENU", "COLOR CHROME"],
+      "path": ["SHOOTING MENU"],
       "summary": "Deepen saturated colors and blues in JPEG photographs, as the X100VI does.",
       "card": null,
       "attached": false,
@@ -1507,7 +1607,7 @@
       "group": "recipes",
       "icon": "mod-halation-item",
       "title": "Halation",
-      "path": ["SHOOTING MENU", "FILM EFFECTS", "HALATION"],
+      "path": ["SHOOTING MENU", "HALATION"],
       "summary": "Add a film-like red glow around light sources in JPEG photographs.",
       "card": null,
       "attached": false,
@@ -1586,6 +1686,47 @@
             },
             {
               "label": "LARGE",
+              "stock": false,
+              "icon": null
+            }
+          ],
+          "actions": []
+        }
+      ],
+      "credits": {
+        "premiere": false,
+        "inspired": [],
+        "thanks": []
+      }
+    },
+    {
+      "id": "smooth_skin",
+      "group": "recipes",
+      "icon": "mod-smooth-skin-item",
+      "title": "Smooth Skin Effect",
+      "path": ["SHOOTING MENU"],
+      "summary": "Smooth skin tones in JPEG photographs, as the X100VI does.",
+      "card": null,
+      "attached": false,
+      "media_cards": ["smooth_skin_item"],
+      "controls": [
+        {
+          "title": "SMOOTH SKIN EFFECT",
+          "primary": false,
+          "card": "smooth_skin_item",
+          "choices": [
+            {
+              "label": "OFF",
+              "stock": false,
+              "icon": null
+            },
+            {
+              "label": "WEAK",
+              "stock": false,
+              "icon": null
+            },
+            {
+              "label": "STRONG",
               "stock": false,
               "icon": null
             }
@@ -1685,7 +1826,7 @@
       "group": "recipes",
       "icon": "mod-borders-item",
       "title": "Film Borders",
-      "path": ["SHOOTING MENU", "FILM EFFECTS", "FILM BORDERS"],
+      "path": ["SHOOTING MENU", "FILM BORDERS"],
       "summary": "On the FILM EFFECTS page: frame JPEG photographs like a scanned negative, a slide, an instant print, a thin black border or a 35-to-120 conversion with the film simulation along the edge.",
       "card": null,
       "attached": false,
@@ -1772,7 +1913,7 @@
       "group": "recipes",
       "icon": "mod-light-leaks-item",
       "title": "Light Leaks",
-      "path": ["SHOOTING MENU", "FILM EFFECTS", "LIGHT LEAKS"],
+      "path": ["SHOOTING MENU", "LIGHT LEAKS"],
       "summary": "Add film-camera light leaks and an expired-film look to JPEG photographs.",
       "card": null,
       "attached": false,
@@ -1858,7 +1999,7 @@
       "group": "recipes",
       "icon": "mod-date-stamp-item",
       "title": "DATE STAMP",
-      "path": ["SHOOTING MENU", "FILM EFFECTS"],
+      "path": ["SHOOTING MENU"],
       "summary": "Print the date or time in a corner of JPEG photographs, like a point-and-shoot film camera.",
       "card": "date_stamp_item",
       "attached": false,
@@ -1874,8 +2015,8 @@
       "id": "disposable",
       "group": "recipes",
       "icon": "mod-disposable-item",
-      "title": "DISPOSABLE",
-      "path": ["SHOOTING MENU", "FUJIMOD"],
+      "title": "DISPOSABLE CAMERA MODE",
+      "path": ["SHOOTING MENU"],
       "summary": "Shoot a roll of 24, 27 or 36 exposures before playback unlocks.",
       "card": null,
       "attached": false,
@@ -1958,7 +2099,7 @@
           "actions": []
         },
         {
-          "title": "DISPOSABLE",
+          "title": "DISPOSABLE CAMERA MODE",
           "primary": false,
           "card": null,
           "choices": [],
@@ -1976,7 +2117,7 @@
       "group": "system",
       "icon": "controls",
       "title": "Unlocked Controls",
-      "path": [],
+      "path": ["SET-UP", "BUTTON/DIAL SETTING"],
       "summary": "Assign stock and FujiMod settings to the camera's dials, selectors and unlocked buttons.",
       "card": null,
       "attached": false,
@@ -2010,23 +2151,6 @@
             }
           ]
         ]
-      }
-    },
-    {
-      "id": "menu_theme",
-      "group": "system",
-      "icon": "mod-menu-style-item",
-      "title": "MENU STYLE",
-      "path": ["SET-UP"],
-      "summary": "Choose the menu renderer and appearance.",
-      "card": "menu_style_item",
-      "attached": false,
-      "media_cards": ["menu_style_item"],
-      "controls": [],
-      "credits": {
-        "premiere": false,
-        "inspired": [],
-        "thanks": []
       }
     },
     {
@@ -2155,85 +2279,6 @@
       }
     },
     {
-      "id": "overlay_opacity",
-      "group": "system",
-      "icon": "opacity",
-      "title": "Overlay Opacity",
-      "path": ["SET-UP", "SCREEN SET-UP"],
-      "summary": "Set menu and shooting indicator opacity independently.",
-      "card": null,
-      "attached": false,
-      "media_cards": ["opacity_menu_item", "opacity_indicators_item"],
-      "controls": [
-        {
-          "title": "MENU OPACITY",
-          "primary": false,
-          "card": "opacity_menu_item",
-          "choices": [
-            {
-              "label": "25%",
-              "stock": false,
-              "icon": null
-            },
-            {
-              "label": "50%",
-              "stock": false,
-              "icon": null
-            },
-            {
-              "label": "75%",
-              "stock": false,
-              "icon": null
-            },
-            {
-              "label": "100%",
-              "stock": false,
-              "icon": null
-            }
-          ],
-          "actions": []
-        },
-        {
-          "title": "INDICATOR OPACITY",
-          "primary": false,
-          "card": "opacity_indicators_item",
-          "choices": [
-            {
-              "label": "0%",
-              "stock": false,
-              "icon": null
-            },
-            {
-              "label": "25%",
-              "stock": false,
-              "icon": null
-            },
-            {
-              "label": "50%",
-              "stock": false,
-              "icon": null
-            },
-            {
-              "label": "75%",
-              "stock": false,
-              "icon": null
-            },
-            {
-              "label": "100%",
-              "stock": false,
-              "icon": null
-            }
-          ],
-          "actions": []
-        }
-      ],
-      "credits": {
-        "premiere": false,
-        "inspired": [],
-        "thanks": []
-      }
-    },
-    {
       "id": "updates",
       "group": "system",
       "icon": "update",
@@ -2272,7 +2317,7 @@
       "group": "system",
       "icon": "mod-hud-layout-item",
       "title": "HUD Layout",
-      "path": ["SHOOTING MENU", "FUJIMOD", "HUD LAYOUT"],
+      "path": ["SET-UP", "SCREEN SET-UP", "HUD LAYOUT"],
       "summary": "Arrange the shooting display like a phone: the battery in the top-right corner, the film simulation and digital focal length in the bottom-right corner.",
       "card": null,
       "attached": false,
@@ -2297,23 +2342,6 @@
           "actions": []
         }
       ],
-      "credits": {
-        "premiere": false,
-        "inspired": [],
-        "thanks": []
-      }
-    },
-    {
-      "id": "menu_tap",
-      "group": "system",
-      "icon": "touch",
-      "title": "Menu Tap",
-      "path": ["SET-UP", "TOUCH SCREEN SETTING"],
-      "summary": "Tap a menu row, tab or option to choose it. Tap outside a pop-up to close it.",
-      "card": null,
-      "attached": true,
-      "media_cards": ["touch_screen_setting"],
-      "controls": [],
       "credits": {
         "premiere": false,
         "inspired": [],
@@ -2423,7 +2451,7 @@
       "icon": "boot-setup",
       "title": "BOOT SETUP",
       "path": ["SET-UP", "FUJIMOD SET-UP"],
-      "summary": "On X70, choose MANUAL startup with the SD boot buttons or AUTOMATIC startup from the SD card. Automatic startup backs up internal data before it is enabled.",
+      "summary": "Choose MANUAL startup with the SD boot buttons or AUTOMATIC startup from the SD card. Automatic startup backs up internal data before it is enabled.",
       "card": null,
       "attached": true,
       "media_cards": ["fujimod_setup_item"],
@@ -2734,17 +2762,22 @@
       "choice_credits": {}
     },
     "noise_reduction": {
-      "title": "NOISE REDUCTION",
+      "title": "HIGH ISO NR",
       "path": ["SHOOTING MENU"],
       "summary": null,
       "choices": {
-        "LUMA NR OFF": "Turn off luminance noise reduction; color noise reduction stays on.",
-        "COLOR NR LOW": "LUMA NR OFF, with the color blotch filter at its weakest.",
-        "SPECKLE NR ONLY": "Keep only the filter that removes single-pixel color speckle.",
-        "NR OFF": "Turn off all noise reduction."
+        "+2": "Luma noise reduction 1.7× that of 0 up to ISO 1600, 1.3× at ISO 6400. Turns off the rounding dither.",
+        "+1": "Luma noise reduction 1.4× that of 0 up to ISO 1600, 1.2× at ISO 6400. Turns off the rounding dither.",
+        "0": "Standard luma noise reduction. Color noise reduction is the same at every level from +2 to −2.",
+        "-1": "Luma noise reduction half that of 0 up to ISO 1600, 0.7× at ISO 6400.",
+        "-2": "Luma noise reduction off up to ISO 640, 0.4× that of 0 at ISO 6400. The luma texture filter and the demosaic still smooth fine detail.",
+        "LUMA NR OFF": "Turns off luma noise reduction, including the texture filter and demosaic smoothing that −2 keeps. Color noise reduction stays as at −2.",
+        "COLOR NR LOW": "LUMA NR OFF with the color blotch filter at its weakest, about a third of −2 at ISO 3200 and above.",
+        "SPECKLE NR ONLY": "Turns off every noise reduction stage except the color median filter, which removes single-pixel color speckle.",
+        "NR OFF": "Turns off every noise reduction stage."
       },
       "related": [],
-      "changes": "Further control or completely disable noise reduction. We recommend SPECKLE NR ONLY.",
+      "changes": "Adds four levels below −2 that turn off luma noise reduction and then, step by step, color noise reduction.",
       "drive_mode": null,
       "credits": {
         "premiere": false,
@@ -2920,7 +2953,7 @@
       "choice_credits": {}
     },
     "film_editor_item": {
-      "title": "FILM EDITOR",
+      "title": "EDIT/SAVE FILM SIMULATION",
       "path": ["SHOOTING MENU"],
       "summary": "Create and edit film simulations, saved as files on the memory card.",
       "choices": {},
@@ -2971,7 +3004,7 @@
     },
     "color_chrome_effect_item": {
       "title": "COLOR CHROME EFFECT",
-      "path": ["SHOOTING MENU", "COLOR CHROME"],
+      "path": ["SHOOTING MENU"],
       "summary": "Render saturated reds, yellows and greens deeper, with more tonal gradation. Bursts in continuous drive are recorded without it.",
       "choices": {},
       "related": [
@@ -2991,7 +3024,7 @@
     },
     "color_chrome_blue_item": {
       "title": "COLOR CHROME FX BLUE",
-      "path": ["SHOOTING MENU", "COLOR CHROME"],
+      "path": ["SHOOTING MENU"],
       "summary": "Render blues, such as skies and the sea, deeper.",
       "choices": {},
       "related": [],
@@ -3006,7 +3039,7 @@
     },
     "halation_strength_item": {
       "title": "STRENGTH",
-      "path": ["SHOOTING MENU", "FILM EFFECTS", "HALATION"],
+      "path": ["SHOOTING MENU", "HALATION"],
       "summary": "Choose how strongly light sources glow. Bursts in continuous drive are recorded without halation.",
       "choices": {},
       "related": [
@@ -3026,7 +3059,7 @@
     },
     "halation_color_item": {
       "title": "COLOR",
-      "path": ["SHOOTING MENU", "FILM EFFECTS", "HALATION"],
+      "path": ["SHOOTING MENU", "HALATION"],
       "summary": "Choose warm, neutral or red halation.",
       "choices": {},
       "related": [],
@@ -3041,7 +3074,7 @@
     },
     "halation_size_item": {
       "title": "SIZE",
-      "path": ["SHOOTING MENU", "FILM EFFECTS", "HALATION"],
+      "path": ["SHOOTING MENU", "HALATION"],
       "summary": "Choose how far the glow spreads around light sources.",
       "choices": {},
       "related": [],
@@ -3056,7 +3089,7 @@
     },
     "light_leaks_level_item": {
       "title": "LEAKS",
-      "path": ["SHOOTING MENU", "FILM EFFECTS", "LIGHT LEAKS"],
+      "path": ["SHOOTING MENU", "LIGHT LEAKS"],
       "summary": "Choose how strongly a soft light leak enters from an edge or corner. Each photograph gets its own leak, and now and then none. Bursts in continuous drive are recorded without it.",
       "choices": {},
       "related": [
@@ -3076,7 +3109,7 @@
     },
     "light_leaks_color_item": {
       "title": "COLOR",
-      "path": ["SHOOTING MENU", "FILM EFFECTS", "LIGHT LEAKS"],
+      "path": ["SHOOTING MENU", "LIGHT LEAKS"],
       "summary": "Choose warm, red or rainbow leaks.",
       "choices": {},
       "related": [],
@@ -3091,7 +3124,7 @@
     },
     "light_leaks_expired_item": {
       "title": "EXPIRED",
-      "path": ["SHOOTING MENU", "FILM EFFECTS", "LIGHT LEAKS"],
+      "path": ["SHOOTING MENU", "LIGHT LEAKS"],
       "summary": "Give each photograph a slight random color cast, faded blacks and softer contrast, as old film does.",
       "choices": {},
       "related": [],
@@ -3106,7 +3139,7 @@
     },
     "borders_enabled_item": {
       "title": "BORDERS",
-      "path": ["SHOOTING MENU", "FILM EFFECTS", "FILM BORDERS"],
+      "path": ["SHOOTING MENU", "FILM BORDERS"],
       "summary": "Burn the frame into every JPEG. Bursts in continuous drive are recorded without it.",
       "choices": {},
       "related": [
@@ -3126,7 +3159,7 @@
     },
     "borders_style_item": {
       "title": "STYLE",
-      "path": ["SHOOTING MENU", "FILM EFFECTS", "FILM BORDERS"],
+      "path": ["SHOOTING MENU", "FILM BORDERS"],
       "summary": "Choose a 35 mm negative or slide rebate with sprocket holes and edge printing, an instant print border, a thin black frame, or a 35-to-120 conversion: the picture edge to edge with sprocket holes punched into it and the film simulation printed along the film edge.",
       "choices": {},
       "related": [],
@@ -3141,7 +3174,7 @@
     },
     "negative_item": {
       "title": "NEGATIVE",
-      "path": ["SHOOTING MENU", "FILM EFFECTS"],
+      "path": ["SHOOTING MENU"],
       "summary": "Records JPEGs as color negatives on an orange film base, ready to invert in Negative Lab Pro or a similar tool.",
       "choices": {},
       "related": [
@@ -3168,6 +3201,26 @@
         {
           "card": "setting_control",
           "reason": "keep CLARITY the same for every custom setting, or give each its own"
+        }
+      ],
+      "changes": null,
+      "drive_mode": null,
+      "credits": {
+        "premiere": false,
+        "inspired": [],
+        "thanks": []
+      },
+      "choice_credits": {}
+    },
+    "smooth_skin_item": {
+      "title": "SMOOTH SKIN EFFECT",
+      "path": ["SHOOTING MENU"],
+      "summary": "Smooth the complexion of portrait subjects. Bursts in continuous drive are recorded without it.",
+      "choices": {},
+      "related": [
+        {
+          "card": "setting_control",
+          "reason": "keep SMOOTH SKIN EFFECT the same for every custom setting, or give each its own"
         }
       ],
       "changes": null,
@@ -3242,7 +3295,7 @@
     "3": {
       "title": "COLOR",
       "path": ["SHOOTING MENU"],
-      "summary": "HIGHLIGHT TONE and SHADOW TONE also take -1.5, -0.5, +0.5 and +1.5. The extra values appear in SHOOTING MENU, the Q menu, TONE CURVE, custom settings and recipes, and RAW CONVERSION offers them too.",
+      "summary": "HIGHLIGHT TONE and SHADOW TONE also take -1.5, -0.5, +0.5, +1.5 and +2.5 to +4. The extra values appear in SHOOTING MENU, the Q menu, TONE CURVE, custom settings and recipes, and RAW CONVERSION offers them too.",
       "choices": {
         "+4": "Color density at its highest, beyond the stock +2.",
         "+3": "More color density than the stock +2.",
@@ -3552,7 +3605,7 @@
     },
     "control_ring_setting": {
       "title": "CONTROL RING SETTING",
-      "path": ["SHOOTING MENU"],
+      "path": ["SET-UP", "BUTTON/DIAL SETTING"],
       "summary": null,
       "choices": {},
       "related": [],
@@ -3565,92 +3618,16 @@
       },
       "choice_credits": {}
     },
-    "menu_style_item": {
-      "title": "MENU STYLE",
-      "path": ["SET-UP"],
-      "summary": "Choose the menu renderer and appearance.",
-      "choices": {
-        "STOCK": "The original camera menus.",
-        "X100VI": "Dark panels with thin row outlines and a white selection, as on the X100VI.",
-        "CUPERTINO": "Black background, gray cards and a rounded blue selection.",
-        "TEENAGE": "Light gray background, dark rules and a square orange selection.",
-        "EVA-01": "Dark violet panels, orange headings and a green selection.",
-        "FUJIMOD": "Familiar layout with all-new high performance rendering, and multi-touch input. Customize it further in SET-UP > FUJIMOD SET-UP > APPEARANCE."
-      },
-      "related": [],
-      "changes": null,
-      "drive_mode": null,
-      "credits": {
-        "premiere": false,
-        "inspired": [],
-        "thanks": []
-      },
-      "choice_credits": {
-        "FUJIMOD": {
-          "premiere": false,
-          "inspired": [],
-          "thanks": []
-        }
-      }
-    },
-    "opacity_menu_item": {
-      "title": "MENU OPACITY",
-      "path": ["SET-UP", "SCREEN SET-UP"],
-      "summary": "Applies to Q and shooting menus. SET-UP and playback menus stay opaque.",
-      "choices": {},
-      "related": [],
-      "changes": null,
-      "drive_mode": null,
-      "credits": {
-        "premiere": false,
-        "inspired": [],
-        "thanks": []
-      },
-      "choice_credits": {}
-    },
-    "opacity_indicators_item": {
-      "title": "INDICATOR OPACITY",
-      "path": ["SET-UP", "SCREEN SET-UP"],
-      "summary": "Applies to the shooting overlay, including text, frames and guides.",
-      "choices": {},
-      "related": [],
-      "changes": null,
-      "drive_mode": null,
-      "credits": {
-        "premiere": false,
-        "inspired": [],
-        "thanks": []
-      },
-      "choice_credits": {}
-    },
     "menu_animations_item": {
       "title": "MENU ANIMATIONS",
       "path": ["SET-UP", "SCREEN SET-UP"],
-      "summary": "Choose whether the menu entry slides, value-list exit slides and confirmation blinks play. Other transitions are unaffected.",
+      "summary": "Choose whether FocalUI pages and panels slide into place and whether stock menu slides and confirmation blinks play.",
       "choices": {
-        "ON": "Play the stock menu transitions.",
-        "OFF": "Skip the transitions, so menus appear at once."
+        "ON": "Play menu transitions.",
+        "OFF": "Skip these transitions."
       },
       "related": [],
       "changes": null,
-      "drive_mode": null,
-      "credits": {
-        "premiere": false,
-        "inspired": [],
-        "thanks": []
-      },
-      "choice_credits": {}
-    },
-    "touch_screen_setting": {
-      "title": "TOUCH SCREEN SETTING",
-      "path": ["SET-UP"],
-      "summary": null,
-      "choices": {
-        "ON": "Taps choose menu rows, tabs and options, and close pop-ups.",
-        "OFF": "The screen ignores touch, in the menus too."
-      },
-      "related": [],
-      "changes": "Touch also works in the menus: tap a row, tab or option to choose it, tap outside a pop-up or tap BACK to go back.",
       "drive_mode": null,
       "credits": {
         "premiere": false,
@@ -3737,6 +3714,25 @@
       },
       "choice_credits": {}
     },
+    "recipe_qr_detect_when_item": {
+      "title": "DETECT WHEN",
+      "path": ["SHOOTING MENU"],
+      "summary": "Choose when to scan in QR CODE SCANNER drive mode.",
+      "choices": {
+        "FOCUS LOCK": "Scan when you press the shutter button halfway and focus locks.",
+        "FULL PRESS": "Scan the picture taken when you press the shutter button all the way down.",
+        "CONTINUOUS": "Scan continuously as you frame the QR code."
+      },
+      "related": [],
+      "changes": null,
+      "drive_mode": null,
+      "credits": {
+        "premiere": false,
+        "inspired": [],
+        "thanks": []
+      },
+      "choice_credits": {}
+    },
     "snap_menu_item": {
       "title": "MF SNAP FOCUS",
       "path": ["SHOOTING MENU"],
@@ -3754,7 +3750,7 @@
     },
     "recipe_exif_item": {
       "title": "RECIPE IN EXIF",
-      "path": ["SHOOTING MENU", "FUJIMOD"],
+      "path": ["SET-UP", "SAVE DATA SET-UP"],
       "summary": "Choose whether each JPEG records the active recipe and its settings in its EXIF User Comment.",
       "choices": {
         "ON": "Each photo records the recipe name, film simulation, tone and color settings, and the Fujimod effects that are on.",
@@ -3771,9 +3767,9 @@
       "choice_credits": {}
     },
     "hide_films_item": {
-      "title": "HIDE FILMS",
-      "path": ["SHOOTING MENU", "FUJIMOD"],
-      "summary": "Every installed stock, built-in and card film is listed with SHOW or HIDE. Hidden films leave every film picker. Without a saved choice, MONOCHROME, the ACROS variants and SEPIA start hidden.",
+      "title": "HIDE FILM SIMULATION",
+      "path": ["SHOOTING MENU"],
+      "summary": "Every installed stock, built-in and card film is listed with SHOW or HIDE. Hidden films leave every film picker. Without a saved choice, MONOCHROME and SEPIA start hidden.",
       "choices": {},
       "related": [],
       "changes": null,
@@ -3787,7 +3783,7 @@
     },
     "disposable_roll_item": {
       "title": "ROLL",
-      "path": ["SHOOTING MENU", "FUJIMOD", "DISPOSABLE"],
+      "path": ["SHOOTING MENU", "DISPOSABLE CAMERA MODE"],
       "summary": "Choose the size of the next roll. While a roll is in progress the shooting display counts the exposures left, and PLAYBACK stays locked until the last one. OFF ends a roll in progress.",
       "choices": {},
       "related": [],
@@ -3802,7 +3798,7 @@
     },
     "disposable_recipe_item": {
       "title": "RECIPE",
-      "path": ["SHOOTING MENU", "FUJIMOD", "DISPOSABLE"],
+      "path": ["SHOOTING MENU", "DISPOSABLE CAMERA MODE"],
       "summary": "Keep one recipe selected for the whole roll: the camera selects it again at power on and whenever another recipe is chosen while shooting is idle.",
       "choices": {},
       "related": [],
@@ -3817,7 +3813,7 @@
     },
     "disposable_start_item": {
       "title": "START NEW ROLL",
-      "path": ["SHOOTING MENU", "FUJIMOD", "DISPOSABLE"],
+      "path": ["SHOOTING MENU", "DISPOSABLE CAMERA MODE"],
       "summary": "Begin a roll of the chosen size with the chosen recipe. The last picture ends the roll: playback unlocks and ROLL COMPLETE shows.",
       "choices": {},
       "related": [],
@@ -3832,7 +3828,7 @@
     },
     "date_stamp_item": {
       "title": "DATE STAMP",
-      "path": ["SHOOTING MENU", "FILM EFFECTS"],
+      "path": ["SHOOTING MENU"],
       "summary": "Choose whether new JPEG photographs carry the date, and how it looks.",
       "choices": {},
       "related": [
@@ -3852,7 +3848,7 @@
     },
     "date_stamp_on_item": {
       "title": "STAMP",
-      "path": ["SHOOTING MENU", "FILM EFFECTS", "DATE STAMP"],
+      "path": ["SHOOTING MENU", "DATE STAMP"],
       "summary": "Turn the date stamp on or off. RAW files are not changed.",
       "choices": {
         "ON": "New JPEG photographs carry the stamp.",
@@ -3870,7 +3866,7 @@
     },
     "date_stamp_style_item": {
       "title": "STYLE",
-      "path": ["SHOOTING MENU", "FILM EFFECTS", "DATE STAMP"],
+      "path": ["SHOOTING MENU", "DATE STAMP"],
       "summary": "Choose the color of the stamp.",
       "choices": {
         "ORANGE LED": "Orange digits with a faint glow.",
@@ -3889,7 +3885,7 @@
     },
     "date_stamp_format_item": {
       "title": "FORMAT",
-      "path": ["SHOOTING MENU", "FILM EFFECTS", "DATE STAMP"],
+      "path": ["SHOOTING MENU", "DATE STAMP"],
       "summary": "Choose what the stamp shows and its order.",
       "choices": {
         "'YY MM DD": "Year, month and day: the year starts with an apostrophe.",
@@ -3909,7 +3905,7 @@
     },
     "date_stamp_corner_item": {
       "title": "CORNER",
-      "path": ["SHOOTING MENU", "FILM EFFECTS", "DATE STAMP"],
+      "path": ["SHOOTING MENU", "DATE STAMP"],
       "summary": "Choose the corner of the photograph that carries the stamp.",
       "choices": {
         "BOTTOM RIGHT": "The stamp sits in the lower right corner.",
@@ -3927,7 +3923,7 @@
     },
     "zone_readout_item": {
       "title": "ZONE READOUT",
-      "path": ["SHOOTING MENU", "FUJIMOD", "ZONE FOCUS"],
+      "path": ["SHOOTING MENU", "ZONE FOCUS"],
       "summary": "Show the focus distance and the near and far limits of acceptable sharpness for the current aperture.",
       "choices": {},
       "related": [],
@@ -3942,7 +3938,7 @@
     },
     "zone_in_af_item": {
       "title": "SHOW IN AF",
-      "path": ["SHOOTING MENU", "FUJIMOD", "ZONE FOCUS"],
+      "path": ["SHOOTING MENU", "ZONE FOCUS"],
       "summary": "Show the readout in autofocus as well as manual focus.",
       "choices": {},
       "related": [],
@@ -3957,7 +3953,7 @@
     },
     "zone_coc_item": {
       "title": "CIRCLE OF CONFUSION",
-      "path": ["SHOOTING MENU", "FUJIMOD", "ZONE FOCUS"],
+      "path": ["SHOOTING MENU", "ZONE FOCUS"],
       "summary": "Choose how strictly sharpness is judged. STRICT narrows the zone, for large prints or close viewing.",
       "choices": {},
       "related": [],
@@ -3972,7 +3968,7 @@
     },
     "zone_units_item": {
       "title": "UNITS",
-      "path": ["SHOOTING MENU", "FUJIMOD", "ZONE FOCUS"],
+      "path": ["SHOOTING MENU", "ZONE FOCUS"],
       "summary": "Show distances in meters or feet.",
       "choices": {},
       "related": [],
@@ -3986,7 +3982,7 @@
       "choice_credits": {}
     },
     "digital_tele_conv": {
-      "title": "DIGITAL TELE-CONV.",
+      "title": "DIGITAL FOCAL LENGTH",
       "path": ["SHOOTING MENU"],
       "summary": "28mm is the lens without the teleconverter. With WIDE CONVERSION LENS on, the choices are 21mm, 26mm and 38mm. DIGITAL FOCAL LENGTH is also a button action: each press steps to the next focal length.",
       "choices": {},
@@ -4002,7 +3998,7 @@
     },
     "hud_layout_item": {
       "title": "HUD LAYOUT",
-      "path": ["SHOOTING MENU", "FUJIMOD"],
+      "path": ["SET-UP", "SCREEN SET-UP"],
       "summary": "Choose where the shooting display shows the battery, the film simulation and the digital focal length.",
       "choices": {
         "PHONE": "The battery sits in the top-right corner; the film simulation icon in the bottom-right corner, with the digital focal length (35mm or 50mm) just above it.",
@@ -4020,7 +4016,7 @@
     },
     "pixel_map_item": {
       "title": "PIXEL MAPPING",
-      "path": ["SHOOTING MENU", "FUJIMOD"],
+      "path": ["SHOOTING MENU"],
       "summary": "Repair the pixels listed in FUJIMOD/HOTPIX.TXT on the memory card in each photo, with the same circuit the camera uses for its factory defect list.",
       "choices": {
         "OFF": "Photos are saved as on an unmodified camera.",
@@ -4169,11 +4165,16 @@
       },
       "choice_credits": {}
     },
-    "row:SET-UP/FUJIMOD SET-UP/MODS": {
-      "title": "MODS",
-      "path": ["SET-UP", "FUJIMOD SET-UP"],
-      "summary": "Lists the mods in this Fujimod version. Mods this camera cannot run are listed apart.",
-      "choices": {},
+    "video_bitrate_item": {
+      "title": "VIDEO BITRATE",
+      "path": ["SHOOTING MENU", "MOVIE SET-UP"],
+      "summary": "Lower the 1080p movie bitrate. Takes effect at the next recording.",
+      "choices": {
+        "36Mbps": "Stock rate, about 17 GB per hour.",
+        "24Mbps -33%": "A third smaller, about 11.5 GB per hour.",
+        "16Mbps -55%": "About half the size, 8 GB per hour.",
+        "12Mbps -67%": "Two thirds smaller, 6 GB per hour."
+      },
       "related": [],
       "changes": null,
       "drive_mode": null,
@@ -4184,10 +4185,10 @@
       },
       "choice_credits": {}
     },
-    "row:SET-UP/FUJIMOD SET-UP/SHOW WELCOME MESSAGE": {
-      "title": "SHOW WELCOME MESSAGE",
+    "row:SET-UP/FUJIMOD SET-UP/MODS": {
+      "title": "MODS",
       "path": ["SET-UP", "FUJIMOD SET-UP"],
-      "summary": "Show the welcome message again.",
+      "summary": "Lists the mods in this Fujimod version. Mods this camera cannot run are listed apart.",
       "choices": {},
       "related": [],
       "changes": null,
@@ -4218,6 +4219,21 @@
       "title": "{favorite}",
       "path": ["SHOOTING MENU", "EDIT/SAVE CUSTOM SETTING", "FAVORITES"],
       "summary": "Open the recipe in C1–C7. An empty slot offers CREATE NEW.",
+      "choices": {},
+      "related": [],
+      "changes": null,
+      "drive_mode": null,
+      "credits": {
+        "premiere": false,
+        "inspired": [],
+        "thanks": []
+      },
+      "choice_credits": {}
+    },
+    "row:SHOOTING MENU/PROGRAM AE": {
+      "title": "PROGRAM AE",
+      "path": ["SHOOTING MENU"],
+      "summary": "Shows the current exposure mode or scene for the position of the mode dial.",
       "choices": {},
       "related": [],
       "changes": null,
@@ -4305,6 +4321,16 @@
       "icon": null
     },
     {
+      "title": "QR CODE SCANNER",
+      "path": ["DRIVE"],
+      "stock": false,
+      "card": null,
+      "feature": "recipe_qr_import",
+      "kind": "info",
+      "order": 10012,
+      "icon": null
+    },
+    {
       "title": "SOFTWARE ND",
       "path": ["DRIVE"],
       "order": 421,
@@ -4327,7 +4353,7 @@
     {
       "title": "CLARITY",
       "path": ["PLAYBACK MENU", "RAW CONVERSION"],
-      "order": 11,
+      "order": 12,
       "kind": "value",
       "stock": false,
       "card": null,
@@ -4365,6 +4391,16 @@
       "icon": null
     },
     {
+      "title": "SMOOTH SKIN EFFECT",
+      "path": ["PLAYBACK MENU", "RAW CONVERSION"],
+      "order": 7,
+      "kind": "value",
+      "stock": false,
+      "card": null,
+      "feature": null,
+      "icon": null
+    },
+    {
       "path": ["SET-UP"],
       "title": "BUTTON/DIAL SETTING",
       "kind": "page",
@@ -4373,6 +4409,16 @@
       "feature": null,
       "icon": null,
       "order": 7
+    },
+    {
+      "title": "COMPANION APP SETUP",
+      "path": ["SET-UP"],
+      "order": 19,
+      "kind": "page",
+      "stock": false,
+      "card": null,
+      "feature": null,
+      "icon": null
     },
     {
       "title": "DEVTOOLS",
@@ -4402,17 +4448,7 @@
       "stock": false,
       "card": "hdmi_rec_behavior_item",
       "feature": "hdmi_output",
-      "icon": null
-    },
-    {
-      "title": "MENU STYLE",
-      "path": ["SET-UP"],
-      "order": 15,
-      "kind": "value",
-      "stock": false,
-      "card": "menu_style_item",
-      "feature": "menu_theme",
-      "icon": "mod-menu-style-item"
+      "icon": "mod-hdmi-rec-behavior"
     },
     {
       "path": ["SET-UP"],
@@ -4445,13 +4481,33 @@
       "order": 6
     },
     {
-      "title": "TOUCH SCREEN SETTING",
-      "path": ["SET-UP"],
-      "stock": true,
-      "card": "touch_screen_setting",
-      "feature": null,
+      "title": "AE/AF-LOCK BUTTON",
+      "path": ["SET-UP", "BUTTON/DIAL SETTING"],
+      "order": 17,
       "kind": "value",
-      "order": 9,
+      "stock": false,
+      "card": null,
+      "feature": null,
+      "icon": null
+    },
+    {
+      "title": "AE/AF-LOCK MODE",
+      "path": ["SET-UP", "BUTTON/DIAL SETTING"],
+      "order": 15,
+      "kind": "value",
+      "stock": false,
+      "card": null,
+      "feature": null,
+      "icon": null
+    },
+    {
+      "title": "CONTROL RING SETTING",
+      "path": ["SET-UP", "BUTTON/DIAL SETTING"],
+      "order": 19,
+      "kind": "value",
+      "stock": true,
+      "card": "control_ring_setting",
+      "feature": "unlocked_controls",
       "icon": null
     },
     {
@@ -4467,7 +4523,7 @@
     {
       "title": "UNLOCKED CONTROLS",
       "path": ["SET-UP", "BUTTON/DIAL SETTING"],
-      "order": 3,
+      "order": 5,
       "kind": "group",
       "stock": false,
       "card": null,
@@ -4487,7 +4543,7 @@
     {
       "title": "AE-L/AF-L",
       "path": ["SET-UP", "BUTTON/DIAL SETTING", "UNLOCKED CONTROLS"],
-      "order": 7,
+      "order": 13,
       "kind": "value",
       "stock": false,
       "card": "bindings_row_af_ae_lock_button",
@@ -4497,7 +4553,7 @@
     {
       "title": "APERTURE RING",
       "path": ["SET-UP", "BUTTON/DIAL SETTING", "UNLOCKED CONTROLS"],
-      "order": 5,
+      "order": 11,
       "kind": "page",
       "stock": false,
       "card": "bindings_row_aperture_ring",
@@ -4507,7 +4563,7 @@
     {
       "title": "AUTO LEVER",
       "path": ["SET-UP", "BUTTON/DIAL SETTING", "UNLOCKED CONTROLS"],
-      "order": 3,
+      "order": 9,
       "kind": "page",
       "stock": false,
       "card": "bindings_row_auto_mode_selector_lever",
@@ -4517,7 +4573,7 @@
     {
       "title": "COMMAND CONTROL",
       "path": ["SET-UP", "BUTTON/DIAL SETTING", "UNLOCKED CONTROLS"],
-      "order": 1,
+      "order": 7,
       "kind": "value",
       "stock": false,
       "card": "bindings_row_command_control",
@@ -4527,7 +4583,7 @@
     {
       "title": "COMMAND PRESS",
       "path": ["SET-UP", "BUTTON/DIAL SETTING", "UNLOCKED CONTROLS"],
-      "order": 10,
+      "order": 16,
       "kind": "value",
       "stock": false,
       "card": "bindings_row_command_control_press",
@@ -4537,7 +4593,7 @@
     {
       "title": "CONTROL RING",
       "path": ["SET-UP", "BUTTON/DIAL SETTING", "UNLOCKED CONTROLS"],
-      "order": 2,
+      "order": 8,
       "kind": "value",
       "stock": false,
       "card": null,
@@ -4547,7 +4603,7 @@
     {
       "title": "DRIVE BUTTON",
       "path": ["SET-UP", "BUTTON/DIAL SETTING", "UNLOCKED CONTROLS"],
-      "order": 8,
+      "order": 14,
       "kind": "value",
       "stock": false,
       "card": "bindings_row_drive_button",
@@ -4557,7 +4613,7 @@
     {
       "title": "EV DIAL",
       "path": ["SET-UP", "BUTTON/DIAL SETTING", "UNLOCKED CONTROLS"],
-      "order": 0,
+      "order": 6,
       "kind": "page",
       "stock": false,
       "card": "bindings_row_exposure_compensation_dial",
@@ -4567,7 +4623,7 @@
     {
       "title": "FOCUS MODE SELECTOR",
       "path": ["SET-UP", "BUTTON/DIAL SETTING", "UNLOCKED CONTROLS"],
-      "order": 6,
+      "order": 12,
       "kind": "page",
       "stock": false,
       "card": "bindings_row_focus_mode_selector",
@@ -4577,7 +4633,7 @@
     {
       "title": "Q BUTTON",
       "path": ["SET-UP", "BUTTON/DIAL SETTING", "UNLOCKED CONTROLS"],
-      "order": 9,
+      "order": 15,
       "kind": "value",
       "stock": false,
       "card": "bindings_row_quick_menu_button",
@@ -4587,11 +4643,91 @@
     {
       "title": "SHUTTER DIAL",
       "path": ["SET-UP", "BUTTON/DIAL SETTING", "UNLOCKED CONTROLS"],
-      "order": 4,
+      "order": 10,
       "kind": "page",
       "stock": false,
       "card": "bindings_row_shutter_speed_dial",
       "feature": "unlocked_controls",
+      "icon": null
+    },
+    {
+      "title": "AUTO IMAGE TRANSFER",
+      "path": ["SET-UP", "COMPANION APP SETUP"],
+      "order": 4,
+      "kind": "value",
+      "stock": false,
+      "card": null,
+      "feature": null,
+      "icon": null
+    },
+    {
+      "title": "CANCEL QUEUED ITEMS",
+      "path": ["SET-UP", "COMPANION APP SETUP"],
+      "order": 6,
+      "kind": "command",
+      "stock": false,
+      "card": null,
+      "feature": null,
+      "icon": null
+    },
+    {
+      "title": "CONNECT NOW",
+      "path": ["SET-UP", "COMPANION APP SETUP"],
+      "order": 2,
+      "kind": "command",
+      "stock": false,
+      "card": null,
+      "feature": null,
+      "icon": null
+    },
+    {
+      "title": "FORGET PHONE",
+      "path": ["SET-UP", "COMPANION APP SETUP"],
+      "order": 7,
+      "kind": "command",
+      "stock": false,
+      "card": null,
+      "feature": null,
+      "icon": null
+    },
+    {
+      "title": "PAIRED PHONE",
+      "path": ["SET-UP", "COMPANION APP SETUP"],
+      "order": 1,
+      "kind": "info",
+      "stock": false,
+      "card": null,
+      "feature": null,
+      "icon": null
+    },
+    {
+      "title": "QUEUED IMAGES",
+      "path": ["SET-UP", "COMPANION APP SETUP"],
+      "order": 5,
+      "kind": "info",
+      "stock": false,
+      "card": null,
+      "feature": null,
+      "icon": null
+    },
+    {
+      "title": "SCAN QR CODE",
+      "path": ["SET-UP", "COMPANION APP SETUP"],
+      "order": 0,
+      "kind": "command",
+      "stock": false,
+      "card": null,
+      "feature": null,
+      "icon": null
+    },
+    {
+      "title": "TRANSFER STATUS",
+      "path": ["SET-UP", "COMPANION APP SETUP"],
+      "order": 3,
+      "kind": "info",
+      "stock": false,
+      "card": null,
+      "feature": null,
       "icon": null
     },
     {
@@ -4637,7 +4773,7 @@
     {
       "title": "APPEARANCE",
       "path": ["SET-UP", "FUJIMOD SET-UP"],
-      "order": 9,
+      "order": 8,
       "kind": "group",
       "stock": false,
       "card": "row:SET-UP/FUJIMOD SET-UP/APPEARANCE",
@@ -4721,16 +4857,6 @@
       "kind": "page",
       "stock": false,
       "card": "row:SET-UP/FUJIMOD SET-UP/MODS",
-      "feature": null,
-      "icon": null
-    },
-    {
-      "title": "SHOW WELCOME MESSAGE",
-      "path": ["SET-UP", "FUJIMOD SET-UP"],
-      "order": 8,
-      "kind": "command",
-      "stock": false,
-      "card": "row:SET-UP/FUJIMOD SET-UP/SHOW WELCOME MESSAGE",
       "feature": null,
       "icon": null
     },
@@ -4905,6 +5031,16 @@
       "icon": null
     },
     {
+      "title": "RECIPE IN EXIF",
+      "path": ["SET-UP", "SAVE DATA SET-UP"],
+      "order": 6,
+      "kind": "value",
+      "stock": false,
+      "card": "recipe_exif_item",
+      "feature": "recipe_exif",
+      "icon": "mod-recipe-exif"
+    },
+    {
       "title": "FILM ICONS",
       "path": ["SET-UP", "SCREEN SET-UP"],
       "order": 10,
@@ -4925,53 +5061,33 @@
       "icon": null
     },
     {
-      "title": "INDICATOR OPACITY",
-      "path": ["SET-UP", "SCREEN SET-UP"],
-      "order": 12,
-      "kind": "value",
-      "stock": false,
-      "card": "opacity_indicators_item",
-      "feature": "overlay_opacity",
-      "icon": null
-    },
-    {
-      "title": "MENU ANIMATIONS",
+      "title": "HIDE FEATURES",
       "path": ["SET-UP", "SCREEN SET-UP"],
       "order": 13,
-      "kind": "value",
-      "stock": false,
-      "card": "menu_animations_item",
-      "feature": "menu_animations",
-      "icon": null
-    },
-    {
-      "title": "MENU OPACITY",
-      "path": ["SET-UP", "SCREEN SET-UP"],
-      "order": 11,
-      "kind": "value",
-      "stock": false,
-      "card": "opacity_menu_item",
-      "feature": "overlay_opacity",
-      "icon": null
-    },
-    {
-      "title": "AE/AF & SCENE",
-      "path": ["SHOOTING MENU"],
-      "order": 36,
       "kind": "page",
       "stock": false,
       "card": null,
       "feature": null,
-      "icon": "mod-ae-af-lock-item"
+      "icon": "mod-fm-features-shooting-row"
     },
     {
-      "title": "AE/AF-LOCK BUTTON",
-      "path": ["SHOOTING MENU"],
-      "order": 37,
+      "title": "HUD LAYOUT",
+      "path": ["SET-UP", "SCREEN SET-UP"],
+      "order": 12,
       "kind": "value",
       "stock": false,
-      "card": null,
-      "feature": null,
+      "card": "hud_layout_item",
+      "feature": "hud_layout",
+      "icon": "mod-hud-layout"
+    },
+    {
+      "title": "MENU ANIMATIONS",
+      "path": ["SET-UP", "SCREEN SET-UP"],
+      "order": 11,
+      "kind": "value",
+      "stock": false,
+      "card": "menu_animations_item",
+      "feature": "menu_animations",
       "icon": null
     },
     {
@@ -4982,12 +5098,12 @@
       "card": null,
       "feature": null,
       "icon": null,
-      "order": 23
+      "order": 49
     },
     {
       "title": "CLARITY",
       "path": ["SHOOTING MENU"],
-      "order": 21,
+      "order": 36,
       "kind": "value",
       "stock": false,
       "card": "clarity_item",
@@ -4997,7 +5113,7 @@
     {
       "title": "COLOR",
       "path": ["SHOOTING MENU"],
-      "order": 18,
+      "order": 33,
       "kind": "value",
       "stock": true,
       "card": "3",
@@ -5005,29 +5121,29 @@
       "icon": null
     },
     {
-      "title": "COLOR CHROME",
+      "title": "COLOR CHROME EFFECT",
       "path": ["SHOOTING MENU"],
-      "order": 15,
-      "kind": "page",
+      "order": 25,
+      "kind": "value",
       "stock": false,
-      "card": null,
-      "feature": null,
-      "icon": "mod-color-chrome-item"
+      "card": "color_chrome_effect_item",
+      "feature": "color_chrome",
+      "icon": "mod-color-chrome-effect"
     },
     {
-      "title": "CONTROL RING SETTING",
+      "title": "COLOR CHROME FX BLUE",
       "path": ["SHOOTING MENU"],
-      "order": 38,
+      "order": 26,
       "kind": "value",
-      "stock": true,
-      "card": "control_ring_setting",
-      "feature": "unlocked_controls",
-      "icon": null
+      "stock": false,
+      "card": "color_chrome_blue_item",
+      "feature": "color_chrome",
+      "icon": "mod-color-chrome-blue"
     },
     {
       "title": "CUSTOM SETTINGS BKT",
       "path": ["SHOOTING MENU"],
-      "order": 44,
+      "order": 5,
       "kind": "page",
       "stock": false,
       "card": "custom_settings_bkt_item",
@@ -5037,7 +5153,7 @@
     {
       "title": "D RANGE PRIORITY",
       "path": ["SHOOTING MENU"],
-      "order": 14,
+      "order": 29,
       "kind": "value",
       "stock": false,
       "card": "d_range_priority_item",
@@ -5045,19 +5161,39 @@
       "icon": "mod-d-range-priority"
     },
     {
-      "title": "DIGITAL TELE-CONV.",
+      "title": "DATE STAMP",
+      "path": ["SHOOTING MENU"],
+      "order": 47,
+      "kind": "page",
+      "stock": false,
+      "card": "date_stamp_item",
+      "feature": "date_stamp",
+      "icon": "mod-date-stamp-item"
+    },
+    {
+      "title": "DIGITAL FOCAL LENGTH",
       "path": ["SHOOTING MENU"],
       "stock": true,
       "card": "digital_tele_conv",
       "feature": "digital_focal_length",
       "kind": "value",
-      "order": 34,
+      "order": 57,
       "icon": null
+    },
+    {
+      "title": "DISPOSABLE CAMERA MODE",
+      "path": ["SHOOTING MENU"],
+      "order": 59,
+      "kind": "page",
+      "stock": false,
+      "card": null,
+      "feature": "disposable",
+      "icon": "mod-disposable-item"
     },
     {
       "title": "EDIT/SAVE CUSTOM SETTING",
       "path": ["SHOOTING MENU"],
-      "order": 7,
+      "order": 37,
       "kind": "page",
       "stock": false,
       "card": "recipes_library",
@@ -5065,9 +5201,9 @@
       "icon": null
     },
     {
-      "title": "FILM EDITOR",
+      "title": "EDIT/SAVE FILM SIMULATION",
       "path": ["SHOOTING MENU"],
-      "order": 5,
+      "order": 40,
       "kind": "command",
       "stock": false,
       "card": "film_editor_item",
@@ -5075,19 +5211,19 @@
       "icon": "mod-film-editor"
     },
     {
-      "title": "FILM EFFECTS",
+      "title": "FILM BORDERS",
       "path": ["SHOOTING MENU"],
-      "order": 9,
+      "order": 45,
       "kind": "page",
       "stock": false,
       "card": null,
       "feature": null,
-      "icon": "mod-film-effects-item"
+      "icon": "mod-borders-item"
     },
     {
       "title": "FILM SIMULATION",
       "path": ["SHOOTING MENU"],
-      "order": 3,
+      "order": 22,
       "kind": "value",
       "stock": true,
       "card": "film_simulation",
@@ -5102,22 +5238,12 @@
       "card": null,
       "feature": null,
       "icon": null,
-      "order": 35
-    },
-    {
-      "title": "FUJIMOD",
-      "path": ["SHOOTING MENU"],
-      "order": 10,
-      "kind": "page",
-      "stock": false,
-      "card": null,
-      "feature": null,
-      "icon": "mod-fujimod-page-item"
+      "order": 3
     },
     {
       "title": "GRAIN EFFECT",
       "path": ["SHOOTING MENU"],
-      "order": 8,
+      "order": 24,
       "kind": "page",
       "stock": false,
       "card": null,
@@ -5125,9 +5251,39 @@
       "icon": "mod-film-grain-effect-item"
     },
     {
+      "title": "HALATION",
+      "path": ["SHOOTING MENU"],
+      "order": 43,
+      "kind": "page",
+      "stock": false,
+      "card": null,
+      "feature": null,
+      "icon": "mod-halation-item"
+    },
+    {
+      "title": "HIDE FILM SIMULATION",
+      "path": ["SHOOTING MENU"],
+      "order": 41,
+      "kind": "page",
+      "stock": false,
+      "card": "hide_films_item",
+      "feature": "hide_films",
+      "icon": "mod-hide-films-item"
+    },
+    {
+      "title": "HIGH ISO NR",
+      "path": ["SHOOTING MENU"],
+      "order": 35,
+      "kind": "value",
+      "stock": true,
+      "card": "noise_reduction",
+      "feature": "noise_reduction",
+      "icon": null
+    },
+    {
       "title": "IMAGE QUALITY",
       "path": ["SHOOTING MENU"],
-      "order": 2,
+      "order": 10,
       "kind": "value",
       "stock": true,
       "card": "image_quality",
@@ -5137,7 +5293,7 @@
     {
       "title": "IMAGE SIZE",
       "path": ["SHOOTING MENU"],
-      "order": 0,
+      "order": 8,
       "kind": "value",
       "stock": true,
       "card": "image_size",
@@ -5151,13 +5307,33 @@
       "card": "interval_timer_shooting",
       "feature": "interval_timer",
       "kind": "value",
-      "order": 30,
+      "order": 62,
       "icon": null
+    },
+    {
+      "title": "LIGHT LEAKS",
+      "path": ["SHOOTING MENU"],
+      "order": 44,
+      "kind": "page",
+      "stock": false,
+      "card": null,
+      "feature": null,
+      "icon": "mod-light-leaks-item"
+    },
+    {
+      "title": "MATTE",
+      "path": ["SHOOTING MENU"],
+      "order": 11,
+      "kind": "page",
+      "stock": false,
+      "card": null,
+      "feature": null,
+      "icon": "mod-matte-item"
     },
     {
       "title": "MF SNAP FOCUS",
       "path": ["SHOOTING MENU"],
-      "order": 25,
+      "order": 51,
       "kind": "value",
       "stock": false,
       "card": "snap_menu_item",
@@ -5167,12 +5343,12 @@
     {
       "title": "MONOCHROMATIC COLOR",
       "path": ["SHOOTING MENU"],
-      "order": 4,
+      "order": 23,
       "kind": "page",
       "stock": false,
       "card": "monochromatic_color_item",
       "feature": "monochromatic_color",
-      "icon": null
+      "icon": "mod-monochromatic-color-item"
     },
     {
       "path": ["SHOOTING MENU"],
@@ -5182,22 +5358,22 @@
       "card": null,
       "feature": null,
       "icon": null,
-      "order": 41
+      "order": 67
     },
     {
-      "title": "NOISE REDUCTION",
+      "title": "NEGATIVE",
       "path": ["SHOOTING MENU"],
-      "order": 20,
+      "order": 46,
       "kind": "value",
-      "stock": true,
-      "card": "noise_reduction",
-      "feature": "noise_reduction",
-      "icon": null
+      "stock": false,
+      "card": "negative_item",
+      "feature": "film_borders",
+      "icon": "mod-negative"
     },
     {
       "title": "PHOTOMETRY",
       "path": ["SHOOTING MENU"],
-      "order": 31,
+      "order": 18,
       "kind": "value",
       "stock": true,
       "card": "photometry",
@@ -5205,19 +5381,29 @@
       "icon": null
     },
     {
-      "title": "SCENE POSITION",
+      "title": "PIXEL MAPPING",
       "path": ["SHOOTING MENU"],
-      "order": 28,
+      "order": 13,
       "kind": "value",
       "stock": false,
-      "card": null,
+      "card": "pixel_map_item",
+      "feature": "pixel_map",
+      "icon": "mod-pixel-map"
+    },
+    {
+      "title": "PROGRAM AE",
+      "path": ["SHOOTING MENU"],
+      "order": 15,
+      "kind": "value",
+      "stock": false,
+      "card": "row:SHOOTING MENU/PROGRAM AE",
       "feature": null,
       "icon": null
     },
     {
       "title": "SHADOW TONE",
       "path": ["SHOOTING MENU"],
-      "order": 17,
+      "order": 32,
       "kind": "info",
       "stock": false,
       "card": null,
@@ -5227,7 +5413,7 @@
     {
       "title": "SHAPE & ASPECT",
       "path": ["SHOOTING MENU"],
-      "order": 1,
+      "order": 9,
       "kind": "page",
       "stock": false,
       "card": null,
@@ -5235,9 +5421,19 @@
       "icon": null
     },
     {
+      "title": "SMOOTH SKIN EFFECT",
+      "path": ["SHOOTING MENU"],
+      "order": 27,
+      "kind": "value",
+      "stock": false,
+      "card": "smooth_skin_item",
+      "feature": "smooth_skin",
+      "icon": "mod-smooth-skin"
+    },
+    {
       "title": "TONE CURVE",
       "path": ["SHOOTING MENU"],
-      "order": 16,
+      "order": 30,
       "kind": "command",
       "stock": false,
       "card": "tone_curve_item",
@@ -5245,34 +5441,14 @@
       "icon": null
     },
     {
-      "title": "AE/AF-LOCK BUTTON",
-      "path": ["SHOOTING MENU", "AE/AF & SCENE"],
-      "order": 1,
-      "kind": "value",
+      "title": "ZONE FOCUS",
+      "path": ["SHOOTING MENU"],
+      "order": 52,
+      "kind": "page",
       "stock": false,
       "card": null,
-      "feature": null,
-      "icon": null
-    },
-    {
-      "title": "AE/AF-LOCK MODE",
-      "path": ["SHOOTING MENU", "AE/AF & SCENE"],
-      "order": 0,
-      "kind": "value",
-      "stock": false,
-      "card": null,
-      "feature": null,
-      "icon": null
-    },
-    {
-      "title": "SCENE POSITION",
-      "path": ["SHOOTING MENU", "AE/AF & SCENE"],
-      "order": 2,
-      "kind": "value",
-      "stock": false,
-      "card": null,
-      "feature": null,
-      "icon": null
+      "feature": "zone_focus",
+      "icon": "mod-zone-focus-item"
     },
     {
       "title": "AF MISS",
@@ -5295,24 +5471,74 @@
       "icon": null
     },
     {
-      "title": "COLOR CHROME EFFECT",
-      "path": ["SHOOTING MENU", "COLOR CHROME"],
+      "title": "CORNER",
+      "path": ["SHOOTING MENU", "DATE STAMP"],
+      "order": 3,
+      "kind": "value",
+      "stock": false,
+      "card": "date_stamp_corner_item",
+      "feature": "date_stamp",
+      "icon": null
+    },
+    {
+      "title": "FORMAT",
+      "path": ["SHOOTING MENU", "DATE STAMP"],
+      "order": 2,
+      "kind": "value",
+      "stock": false,
+      "card": "date_stamp_format_item",
+      "feature": "date_stamp",
+      "icon": null
+    },
+    {
+      "title": "STAMP",
+      "path": ["SHOOTING MENU", "DATE STAMP"],
       "order": 0,
       "kind": "value",
       "stock": false,
-      "card": "color_chrome_effect_item",
-      "feature": "color_chrome",
-      "icon": "mod-color-chrome-effect"
+      "card": "date_stamp_on_item",
+      "feature": "date_stamp",
+      "icon": null
     },
     {
-      "title": "COLOR CHROME FX BLUE",
-      "path": ["SHOOTING MENU", "COLOR CHROME"],
+      "title": "STYLE",
+      "path": ["SHOOTING MENU", "DATE STAMP"],
       "order": 1,
       "kind": "value",
       "stock": false,
-      "card": "color_chrome_blue_item",
-      "feature": "color_chrome",
-      "icon": "mod-color-chrome-blue"
+      "card": "date_stamp_style_item",
+      "feature": "date_stamp",
+      "icon": null
+    },
+    {
+      "title": "RECIPE",
+      "path": ["SHOOTING MENU", "DISPOSABLE CAMERA MODE"],
+      "order": 1,
+      "kind": "value",
+      "stock": false,
+      "card": "disposable_recipe_item",
+      "feature": "disposable",
+      "icon": null
+    },
+    {
+      "title": "ROLL",
+      "path": ["SHOOTING MENU", "DISPOSABLE CAMERA MODE"],
+      "order": 0,
+      "kind": "value",
+      "stock": false,
+      "card": "disposable_roll_item",
+      "feature": "disposable",
+      "icon": null
+    },
+    {
+      "title": "START NEW ROLL",
+      "path": ["SHOOTING MENU", "DISPOSABLE CAMERA MODE"],
+      "order": 2,
+      "kind": "command",
+      "stock": false,
+      "card": "disposable_start_item",
+      "feature": "disposable",
+      "icon": null
     },
     {
       "title": "CURRENT",
@@ -5422,6 +5648,16 @@
       "feature": null,
       "order": 0,
       "kind": "page",
+      "icon": null
+    },
+    {
+      "title": "SHOW QR CODE",
+      "path": ["SHOOTING MENU", "EDIT/SAVE CUSTOM SETTING", "FAVORITES", "{favorite}"],
+      "stock": false,
+      "card": null,
+      "feature": "recipe_qr_export",
+      "kind": "info",
+      "order": 10011,
       "icon": null
     },
     {
@@ -5553,7 +5789,7 @@
     {
       "title": "D RANGE PRIORITY",
       "path": ["SHOOTING MENU", "EDIT/SAVE CUSTOM SETTING", "SETTING CONTROL"],
-      "order": 5,
+      "order": 6,
       "kind": "value",
       "stock": false,
       "card": null,
@@ -5563,7 +5799,7 @@
     {
       "title": "DATE STAMP",
       "path": ["SHOOTING MENU", "EDIT/SAVE CUSTOM SETTING", "SETTING CONTROL"],
-      "order": 8,
+      "order": 9,
       "kind": "value",
       "stock": false,
       "card": null,
@@ -5573,7 +5809,7 @@
     {
       "title": "FILM BORDERS",
       "path": ["SHOOTING MENU", "EDIT/SAVE CUSTOM SETTING", "SETTING CONTROL"],
-      "order": 6,
+      "order": 7,
       "kind": "value",
       "stock": false,
       "card": null,
@@ -5603,7 +5839,17 @@
     {
       "title": "LIGHT LEAKS",
       "path": ["SHOOTING MENU", "EDIT/SAVE CUSTOM SETTING", "SETTING CONTROL"],
-      "order": 4,
+      "order": 5,
+      "kind": "value",
+      "stock": false,
+      "card": null,
+      "feature": "recipes",
+      "icon": null
+    },
+    {
+      "title": "MATTE",
+      "path": ["SHOOTING MENU", "EDIT/SAVE CUSTOM SETTING", "SETTING CONTROL"],
+      "order": 10,
       "kind": "value",
       "stock": false,
       "card": null,
@@ -5613,7 +5859,7 @@
     {
       "title": "NEGATIVE",
       "path": ["SHOOTING MENU", "EDIT/SAVE CUSTOM SETTING", "SETTING CONTROL"],
-      "order": 7,
+      "order": 8,
       "kind": "value",
       "stock": false,
       "card": null,
@@ -5621,98 +5867,18 @@
       "icon": null
     },
     {
-      "title": "DATE STAMP",
-      "path": ["SHOOTING MENU", "FILM EFFECTS"],
+      "title": "SMOOTH SKIN EFFECT",
+      "path": ["SHOOTING MENU", "EDIT/SAVE CUSTOM SETTING", "SETTING CONTROL"],
       "order": 4,
-      "kind": "page",
-      "stock": false,
-      "card": "date_stamp_item",
-      "feature": "date_stamp",
-      "icon": "mod-date-stamp-item"
-    },
-    {
-      "title": "FILM BORDERS",
-      "path": ["SHOOTING MENU", "FILM EFFECTS"],
-      "order": 2,
-      "kind": "page",
+      "kind": "value",
       "stock": false,
       "card": null,
-      "feature": null,
-      "icon": "mod-borders-item"
-    },
-    {
-      "title": "HALATION",
-      "path": ["SHOOTING MENU", "FILM EFFECTS"],
-      "order": 0,
-      "kind": "page",
-      "stock": false,
-      "card": null,
-      "feature": null,
-      "icon": "mod-halation-item"
-    },
-    {
-      "title": "LIGHT LEAKS",
-      "path": ["SHOOTING MENU", "FILM EFFECTS"],
-      "order": 1,
-      "kind": "page",
-      "stock": false,
-      "card": null,
-      "feature": null,
-      "icon": "mod-light-leaks-item"
-    },
-    {
-      "title": "NEGATIVE",
-      "path": ["SHOOTING MENU", "FILM EFFECTS"],
-      "order": 3,
-      "kind": "value",
-      "stock": false,
-      "card": "negative_item",
-      "feature": "film_borders",
-      "icon": "mod-negative"
-    },
-    {
-      "title": "CORNER",
-      "path": ["SHOOTING MENU", "FILM EFFECTS", "DATE STAMP"],
-      "order": 3,
-      "kind": "value",
-      "stock": false,
-      "card": "date_stamp_corner_item",
-      "feature": "date_stamp",
-      "icon": null
-    },
-    {
-      "title": "FORMAT",
-      "path": ["SHOOTING MENU", "FILM EFFECTS", "DATE STAMP"],
-      "order": 2,
-      "kind": "value",
-      "stock": false,
-      "card": "date_stamp_format_item",
-      "feature": "date_stamp",
-      "icon": null
-    },
-    {
-      "title": "STAMP",
-      "path": ["SHOOTING MENU", "FILM EFFECTS", "DATE STAMP"],
-      "order": 0,
-      "kind": "value",
-      "stock": false,
-      "card": "date_stamp_on_item",
-      "feature": "date_stamp",
-      "icon": null
-    },
-    {
-      "title": "STYLE",
-      "path": ["SHOOTING MENU", "FILM EFFECTS", "DATE STAMP"],
-      "order": 1,
-      "kind": "value",
-      "stock": false,
-      "card": "date_stamp_style_item",
-      "feature": "date_stamp",
+      "feature": "recipes",
       "icon": null
     },
     {
       "title": "BORDERS",
-      "path": ["SHOOTING MENU", "FILM EFFECTS", "FILM BORDERS"],
+      "path": ["SHOOTING MENU", "FILM BORDERS"],
       "order": 0,
       "kind": "value",
       "stock": false,
@@ -5722,72 +5888,12 @@
     },
     {
       "title": "STYLE",
-      "path": ["SHOOTING MENU", "FILM EFFECTS", "FILM BORDERS"],
+      "path": ["SHOOTING MENU", "FILM BORDERS"],
       "order": 1,
       "kind": "value",
       "stock": false,
       "card": "borders_style_item",
       "feature": "film_borders",
-      "icon": null
-    },
-    {
-      "title": "COLOR",
-      "path": ["SHOOTING MENU", "FILM EFFECTS", "HALATION"],
-      "order": 1,
-      "kind": "value",
-      "stock": false,
-      "card": "halation_color_item",
-      "feature": "halation",
-      "icon": null
-    },
-    {
-      "title": "SIZE",
-      "path": ["SHOOTING MENU", "FILM EFFECTS", "HALATION"],
-      "order": 2,
-      "kind": "value",
-      "stock": false,
-      "card": "halation_size_item",
-      "feature": "halation",
-      "icon": null
-    },
-    {
-      "title": "STRENGTH",
-      "path": ["SHOOTING MENU", "FILM EFFECTS", "HALATION"],
-      "order": 0,
-      "kind": "value",
-      "stock": false,
-      "card": "halation_strength_item",
-      "feature": "halation",
-      "icon": null
-    },
-    {
-      "title": "COLOR",
-      "path": ["SHOOTING MENU", "FILM EFFECTS", "LIGHT LEAKS"],
-      "order": 1,
-      "kind": "value",
-      "stock": false,
-      "card": "light_leaks_color_item",
-      "feature": "light_leaks",
-      "icon": null
-    },
-    {
-      "title": "EXPIRED",
-      "path": ["SHOOTING MENU", "FILM EFFECTS", "LIGHT LEAKS"],
-      "order": 2,
-      "kind": "value",
-      "stock": false,
-      "card": "light_leaks_expired_item",
-      "feature": "light_leaks",
-      "icon": null
-    },
-    {
-      "title": "LEAKS",
-      "path": ["SHOOTING MENU", "FILM EFFECTS", "LIGHT LEAKS"],
-      "order": 0,
-      "kind": "value",
-      "stock": false,
-      "card": "light_leaks_level_item",
-      "feature": "light_leaks",
       "icon": null
     },
     {
@@ -5821,146 +5927,6 @@
       "icon": null
     },
     {
-      "title": "DISPOSABLE",
-      "path": ["SHOOTING MENU", "FUJIMOD"],
-      "order": 1,
-      "kind": "page",
-      "stock": false,
-      "card": null,
-      "feature": "disposable",
-      "icon": "mod-disposable-item"
-    },
-    {
-      "title": "HIDE FEATURES",
-      "path": ["SHOOTING MENU", "FUJIMOD"],
-      "order": 420,
-      "kind": "page",
-      "stock": false,
-      "card": null,
-      "feature": null,
-      "icon": "mod-fm-features-shooting-row"
-    },
-    {
-      "title": "HIDE FILMS",
-      "path": ["SHOOTING MENU", "FUJIMOD"],
-      "order": 5,
-      "kind": "page",
-      "stock": false,
-      "card": "hide_films_item",
-      "feature": "hide_films",
-      "icon": "mod-hide-films-item"
-    },
-    {
-      "title": "HUD LAYOUT",
-      "path": ["SHOOTING MENU", "FUJIMOD"],
-      "order": 3,
-      "kind": "value",
-      "stock": false,
-      "card": "hud_layout_item",
-      "feature": "hud_layout",
-      "icon": "mod-hud-layout"
-    },
-    {
-      "title": "PIXEL MAPPING",
-      "path": ["SHOOTING MENU", "FUJIMOD"],
-      "order": 4,
-      "kind": "value",
-      "stock": false,
-      "card": "pixel_map_item",
-      "feature": "pixel_map",
-      "icon": "mod-pixel-map"
-    },
-    {
-      "title": "RECIPE IN EXIF",
-      "path": ["SHOOTING MENU", "FUJIMOD"],
-      "order": 0,
-      "kind": "value",
-      "stock": false,
-      "card": "recipe_exif_item",
-      "feature": "recipe_exif",
-      "icon": "mod-recipe-exif"
-    },
-    {
-      "title": "ZONE FOCUS",
-      "path": ["SHOOTING MENU", "FUJIMOD"],
-      "order": 2,
-      "kind": "page",
-      "stock": false,
-      "card": null,
-      "feature": "zone_focus",
-      "icon": "mod-zone-focus-item"
-    },
-    {
-      "title": "RECIPE",
-      "path": ["SHOOTING MENU", "FUJIMOD", "DISPOSABLE"],
-      "order": 1,
-      "kind": "value",
-      "stock": false,
-      "card": "disposable_recipe_item",
-      "feature": "disposable",
-      "icon": null
-    },
-    {
-      "title": "ROLL",
-      "path": ["SHOOTING MENU", "FUJIMOD", "DISPOSABLE"],
-      "order": 0,
-      "kind": "value",
-      "stock": false,
-      "card": "disposable_roll_item",
-      "feature": "disposable",
-      "icon": null
-    },
-    {
-      "title": "START NEW ROLL",
-      "path": ["SHOOTING MENU", "FUJIMOD", "DISPOSABLE"],
-      "order": 2,
-      "kind": "command",
-      "stock": false,
-      "card": "disposable_start_item",
-      "feature": "disposable",
-      "icon": null
-    },
-    {
-      "title": "CIRCLE OF CONFUSION",
-      "path": ["SHOOTING MENU", "FUJIMOD", "ZONE FOCUS"],
-      "order": 2,
-      "kind": "value",
-      "stock": false,
-      "card": "zone_coc_item",
-      "feature": "zone_focus",
-      "icon": null
-    },
-    {
-      "title": "SHOW IN AF",
-      "path": ["SHOOTING MENU", "FUJIMOD", "ZONE FOCUS"],
-      "order": 1,
-      "kind": "value",
-      "stock": false,
-      "card": "zone_in_af_item",
-      "feature": "zone_focus",
-      "icon": null
-    },
-    {
-      "title": "UNITS",
-      "path": ["SHOOTING MENU", "FUJIMOD", "ZONE FOCUS"],
-      "order": 3,
-      "kind": "value",
-      "stock": false,
-      "card": "zone_units_item",
-      "feature": "zone_focus",
-      "icon": null
-    },
-    {
-      "title": "ZONE READOUT",
-      "path": ["SHOOTING MENU", "FUJIMOD", "ZONE FOCUS"],
-      "order": 0,
-      "kind": "value",
-      "stock": false,
-      "card": "zone_readout_item",
-      "feature": "zone_focus",
-      "icon": null
-    },
-    {
       "title": "SIZE",
       "path": ["SHOOTING MENU", "GRAIN EFFECT"],
       "order": 1,
@@ -5991,6 +5957,116 @@
       "icon": null
     },
     {
+      "title": "COLOR",
+      "path": ["SHOOTING MENU", "HALATION"],
+      "order": 1,
+      "kind": "value",
+      "stock": false,
+      "card": "halation_color_item",
+      "feature": "halation",
+      "icon": null
+    },
+    {
+      "title": "SIZE",
+      "path": ["SHOOTING MENU", "HALATION"],
+      "order": 2,
+      "kind": "value",
+      "stock": false,
+      "card": "halation_size_item",
+      "feature": "halation",
+      "icon": null
+    },
+    {
+      "title": "STRENGTH",
+      "path": ["SHOOTING MENU", "HALATION"],
+      "order": 0,
+      "kind": "value",
+      "stock": false,
+      "card": "halation_strength_item",
+      "feature": "halation",
+      "icon": null
+    },
+    {
+      "title": "COLOR",
+      "path": ["SHOOTING MENU", "LIGHT LEAKS"],
+      "order": 1,
+      "kind": "value",
+      "stock": false,
+      "card": "light_leaks_color_item",
+      "feature": "light_leaks",
+      "icon": null
+    },
+    {
+      "title": "EXPIRED",
+      "path": ["SHOOTING MENU", "LIGHT LEAKS"],
+      "order": 2,
+      "kind": "value",
+      "stock": false,
+      "card": "light_leaks_expired_item",
+      "feature": "light_leaks",
+      "icon": null
+    },
+    {
+      "title": "LEAKS",
+      "path": ["SHOOTING MENU", "LIGHT LEAKS"],
+      "order": 0,
+      "kind": "value",
+      "stock": false,
+      "card": "light_leaks_level_item",
+      "feature": "light_leaks",
+      "icon": null
+    },
+    {
+      "title": "BORDER SIZE",
+      "path": ["SHOOTING MENU", "MATTE"],
+      "order": 2,
+      "kind": "value",
+      "stock": false,
+      "card": null,
+      "feature": null,
+      "icon": null
+    },
+    {
+      "title": "MATTE",
+      "path": ["SHOOTING MENU", "MATTE"],
+      "order": 0,
+      "kind": "value",
+      "stock": false,
+      "card": null,
+      "feature": null,
+      "icon": null
+    },
+    {
+      "title": "MATTE ASPECT RATIO",
+      "path": ["SHOOTING MENU", "MATTE"],
+      "order": 4,
+      "kind": "value",
+      "stock": false,
+      "card": null,
+      "feature": null,
+      "icon": null
+    },
+    {
+      "title": "MATTE COLOR",
+      "path": ["SHOOTING MENU", "MATTE"],
+      "order": 1,
+      "kind": "value",
+      "stock": false,
+      "card": null,
+      "feature": null,
+      "icon": null
+    },
+    {
+      "title": "SHRINK TO FIT",
+      "path": ["SHOOTING MENU", "MATTE"],
+      "order": 3,
+      "kind": "value",
+      "stock": false,
+      "card": null,
+      "feature": null,
+      "icon": null
+    },
+    {
       "title": "MAGENTA-GREEN",
       "path": ["SHOOTING MENU", "MONOCHROMATIC COLOR"],
       "order": 1,
@@ -6013,7 +6089,7 @@
     {
       "title": "F-Log RECORDING",
       "path": ["SHOOTING MENU", "MOVIE SET-UP"],
-      "order": 4,
+      "order": 5,
       "kind": "value",
       "stock": false,
       "card": "f_log_recording_item",
@@ -6023,11 +6099,21 @@
     {
       "title": "FILM SIMULATION",
       "path": ["SHOOTING MENU", "MOVIE SET-UP"],
-      "order": 5,
+      "order": 6,
       "kind": "value",
       "stock": false,
       "card": "movie_film_item",
       "feature": "movie_film",
+      "icon": null
+    },
+    {
+      "title": "VIDEO BITRATE",
+      "path": ["SHOOTING MENU", "MOVIE SET-UP"],
+      "order": 4,
+      "kind": "value",
+      "stock": false,
+      "card": "video_bitrate_item",
+      "feature": "video_bitrate",
       "icon": null
     },
     {
@@ -6068,7 +6154,7 @@
       "stock": false,
       "card": "shape_aspect_ratios_editor",
       "feature": null,
-      "icon": null
+      "icon": "mod-shape-aspect-ratios-editor"
     },
     {
       "title": "FRAMING GUIDELINE",
@@ -6078,7 +6164,7 @@
       "stock": false,
       "card": "shape_guideline_item",
       "feature": "framing_guideline",
-      "icon": null
+      "icon": "mod-shape-guideline"
     },
     {
       "title": "SURROUND VIEW",
@@ -6098,6 +6184,46 @@
       "stock": false,
       "card": null,
       "feature": null,
+      "icon": null
+    },
+    {
+      "title": "CIRCLE OF CONFUSION",
+      "path": ["SHOOTING MENU", "ZONE FOCUS"],
+      "order": 2,
+      "kind": "value",
+      "stock": false,
+      "card": "zone_coc_item",
+      "feature": "zone_focus",
+      "icon": null
+    },
+    {
+      "title": "SHOW IN AF",
+      "path": ["SHOOTING MENU", "ZONE FOCUS"],
+      "order": 1,
+      "kind": "value",
+      "stock": false,
+      "card": "zone_in_af_item",
+      "feature": "zone_focus",
+      "icon": null
+    },
+    {
+      "title": "UNITS",
+      "path": ["SHOOTING MENU", "ZONE FOCUS"],
+      "order": 3,
+      "kind": "value",
+      "stock": false,
+      "card": "zone_units_item",
+      "feature": "zone_focus",
+      "icon": null
+    },
+    {
+      "title": "ZONE READOUT",
+      "path": ["SHOOTING MENU", "ZONE FOCUS"],
+      "order": 0,
+      "kind": "value",
+      "stock": false,
+      "card": "zone_readout_item",
+      "feature": "zone_focus",
       "icon": null
     },
     {

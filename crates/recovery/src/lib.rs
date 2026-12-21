@@ -411,6 +411,22 @@ impl Recipe {
             .ok_or_else(|| image::Error::Invalid("Missing XP4 file API".into()))?;
         xp4::sd_card_fast_read::bind_packed_stage(ffinit, api.load_address, stage)
     }
+    /// `ffinit` with the zero-ranges stage placed and FFINIT's RAM entry
+    /// routed through it, so FFINIT zeroes `ranges` (`(start, end)`, at most
+    /// four, 32-byte aligned, ordered, clear of the payload and FFINIT's
+    /// workspace) before it enters RAM. With no ranges `ffinit` is unchanged.
+    /// Bind any packed stage first or after: both routes end at the stage.
+    pub fn bind_sd_card_zero_ranges(&self, ffinit: &mut [u8], ranges: &[(u32, u32)]) -> Result<()> {
+        require(
+            matches!(self.generation, Generation::Xp4),
+            "FFINIT zero ranges require XP4",
+        )?;
+        let api = self
+            .file_api
+            .as_ref()
+            .ok_or_else(|| image::Error::Invalid("Missing XP4 file API".into()))?;
+        xp4::zero_ranges::install(ffinit, api.load_address, ranges)
+    }
     /// `build`, with an XP4 SD card's FFBOOT read selected. Other generations
     /// accept only `SdCardRead::Rom`.
     pub fn build_with_sd_card_read(&self, source: &[u8], read: SdCardRead) -> Result<Vec<File>> {

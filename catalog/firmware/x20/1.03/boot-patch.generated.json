@@ -135,13 +135,14 @@
       ]
     },
     {
-      "name": "overlay-block",
-      "site": 7211228,
-      "expected": 3766485001,
+      "name": "overlay-progress",
+      "site": 7512380,
+      "expected": 3766833155,
       "kind": "range",
-      "base_register": "r0",
-      "length_register": "r9",
-      "address_mask": 3221225471,
+      "base_register": "r3",
+      "length_register": "r5",
+      "address_mask": 4294967295,
+      "access_alias": 1073741824,
       "units": [
         "boot",
         "kernel0",

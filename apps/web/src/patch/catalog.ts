@@ -41,10 +41,10 @@ export interface SdCardFile {
   processor?: string;
   /**
    * A file of one release firmware's own SD card (`firmwares[].id`), such as an X-Processor 4
-   * body's install or rescue card; never offered for other cameras.
+   * body's install, rescue or remove card; never offered for other cameras.
    */
   firmware?: string;
-  /** Which of that firmware's cards holds the file: `install` or `rescue`. */
+  /** Which of that firmware's cards holds the file: `install`, `rescue` or `remove`. */
   card?: string;
   title?: string;
   author?: string;
@@ -71,7 +71,7 @@ const httpsUrl = (value: unknown) => {
     return false;
   }
 };
-const cardNames: ReadonlySet<unknown> = new Set(['install', 'rescue']);
+const cardNames: ReadonlySet<unknown> = new Set(['install', 'rescue', 'remove']);
 const optionalText = (value: unknown) =>
   value === undefined || (typeof value === 'string' && value.length > 0 && value.length < 200);
 function validateCard(value: unknown, firmwares: ReadonlySet<string>): SdCardFile[] {
@@ -186,10 +186,7 @@ export function validateIndex(value: unknown): PatchIndex {
     seen.add(entry.sha256);
     seenIds.add(entry.id);
   }
-  if (
-    Object.keys(index.patches).length !== seen.size ||
-    new Set(Object.values(index.patches)).size !== seen.size
-  )
+  if (Object.keys(index.patches).length !== seen.size)
     throw new Error('The release patch map is inconsistent.');
   return {
     ...index,
@@ -206,6 +203,7 @@ export async function verifyPatch<S extends OutputSet = 'boot'>(
   entry: PatchFirmware,
   data: Uint8Array,
   expected: S = 'boot' as S,
+  expectedRelease: string = index.release,
 ): Promise<PatchMetadata<SetOutputs[S]>> {
   if (data.length !== entry.patch_bytes || (await sha256(data)) !== entry.patch_sha256)
     throw new Error('The downloaded patch failed its integrity check.');
@@ -216,7 +214,7 @@ export async function verifyPatch<S extends OutputSet = 'boot'>(
     meta.source.sha256 !== entry.sha256 ||
     meta.source.bytes !== entry.bytes ||
     meta.firmware !== entry.id ||
-    meta.release !== index.release ||
+    meta.release !== expectedRelease ||
     (entry.downloads.sd_boot_v1_installable &&
       (inspected.set !== 'boot' || !inspected.meta.outputs.fpupdate)) ||
     !Array.isArray(meta.mods) ||

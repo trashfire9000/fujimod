@@ -14,10 +14,10 @@ import '../home/site.css';
 import type { PatchResult } from '../patch/patcher';
 import { validateCatalog, type Catalog, type Firmware } from '../catalog';
 import { verifyPatch, type PatchFirmware } from '../patch/catalog';
-import { loadOtaRelease, sdBootV2Firmware } from '../ota/release';
+import { loadOtaRelease, sdBootV2AssetBase, sdBootV2Firmware } from '../ota/release';
 import { releaseCameras, sdBootV2Plan, type CardCamera } from './sd-boot-v2/plan';
 import { cardFiles } from './sd-boot-v2/build';
-import { loadRelease, type LoadedRelease } from '../patch/release';
+import { loadRelease, releaseAssetUrl, type LoadedRelease } from '../patch/release';
 import { sha256 } from '../patch/patcher';
 import { EngineError, faultFrom } from '@fujimod/emulator-ui/engine/fault';
 import { cachedFetch } from '../asset-cache';
@@ -174,12 +174,13 @@ export function startHome(
   }
   /** The release's SD boot v2 SD card for one camera, as the downloaded SD card holds it. */
   function sdBootV2Media(index: LoadedRelease, camera: CardCamera): BootMedia {
-    const plan = loadOtaRelease(index.assetBase, camera.id).then((ota) => {
+    const plan = loadOtaRelease(sdBootV2AssetBase(index, camera.id), camera.id).then((ota) => {
       const { files, problems } = sdBootV2Plan({
         cameras: [camera],
         card: index.sd_card_files ?? [],
         releases: new Map([[camera.id, ota]]),
         excluded: new Set(),
+        firmwareTags: index.firmwareTags,
       });
       if (problems.length) throw Error(problems[0]);
       return files;
@@ -193,6 +194,7 @@ export function startHome(
     const files = plan.then((planned) =>
       cardFiles(planned, {
         assetBase: index.assetBase,
+        releaseBases: index.releaseBases,
         progress: (received, total) => progress(state.message, undefined, [step(received, total)]),
       }),
     );
@@ -217,9 +219,18 @@ export function startHome(
   /** A release patch's SD boot v1 files, built from the selected firmware. */
   function patchMedia(index: LoadedRelease, firmware: PatchFirmware, file: File): BootMedia {
     const metadata = (async () => {
-      const response = await fetch(new URL(index.patches[firmware.sha256], index.assetBase));
+      const releaseTag = index.firmwareTags[firmware.id];
+      const response = await fetch(
+        releaseAssetUrl(index, index.patches[firmware.sha256], releaseTag),
+      );
       if (!response.ok) throw Error('The release patch could not be downloaded.');
-      return verifyPatch(index, firmware, new Uint8Array(await response.arrayBuffer()));
+      return verifyPatch(
+        index,
+        firmware,
+        new Uint8Array(await response.arrayBuffer()),
+        'boot',
+        releaseTag,
+      );
     })();
     return {
       identities: metadata.then((meta) =>
@@ -269,6 +280,8 @@ export function startHome(
         file,
         index: release,
         artifactBase: release!.assetBase,
+        firmwareTags: release!.firmwareTags,
+        releaseBases: release!.releaseBases,
       });
     });
   }

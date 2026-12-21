@@ -78,6 +78,11 @@ struct State {
     frames: u64,
     deadline: Option<u64>,
     reset_deadline: Option<u64>,
+    /// The enable words (+4, +8) taken at the start of the frame in progress
+    /// ([`InputBuffer::frame_start`]); a frame completes for these even when the firmware
+    /// clears its enables before the frame ends.
+    #[serde(default)]
+    latched: [u32; 2],
 }
 impl State {
     fn r(&self, o: u64) -> u32 {
@@ -155,20 +160,55 @@ impl InputBuffer {
             s.r(self.wiring.status) != 0 && s.r(self.wiring.irq_control) & 0x100 != 0,
         );
     }
+    /// The start (VD) of an upstream frame: the buffer takes its enables for that frame.
+    ///
+    /// X-S10 3.11, opening the menu: with the link stopped and the sensor in standby, the
+    /// firmware resets and enables the buffer after one frame's end (+4 = 0x3ff03ff,
+    /// +8 = 0x3df03df), and its batch for the next frame, about 14k ticks after that frame's
+    /// start, clears the enables again (+4 = 0x3ff0000). It then waits for that frame's
+    /// statistics (the barrier at 0x023095ac, done callback 0x02309cb4): the frame in
+    /// progress completes with the enables it started with.
+    pub fn frame_start(&self) {
+        let mut s = self.state.lock().unwrap();
+        s.latched = if s.armed && s.reset_deadline.is_none() {
+            [
+                s.r(4) & self.wiring.enables[0],
+                s.r(8) & self.wiring.enables[1],
+            ]
+        } else {
+            [0; 2]
+        };
+    }
     /// A physical upstream frame edge. No firmware task or program state is read.
     pub fn frame(&self, cx: &mut Cx<'_>) -> Result<(), String> {
         let mut s = self.state.lock().unwrap();
-        if !s.armed || s.reset_deadline.is_some() {
+        let latched = std::mem::take(&mut s.latched);
+        if !s.armed && latched == [0; 2] || s.reset_deadline.is_some() {
             return Ok(());
         }
+        let enabled = [s.r(4) | latched[0], s.r(8) | latched[1]];
         let mut pending =
-            (s.r(4) & self.wiring.causes[0]) | ((s.r(8) & self.wiring.causes[1]) << 16);
+            (enabled[0] & self.wiring.causes[0]) | ((enabled[1] & self.wiring.causes[1]) << 16);
         for output in &self.wiring.outputs {
-            if s.r(4 + output.enable_word as u64 * 4) & output.bit != 0 {
+            if enabled[output.enable_word] & output.bit != 0 {
                 let address = u64::from(s.r(output.low))
                     | (u64::from(s.r(output.high) & output.high_mask) << 32);
                 if address == 0 {
                     pending &= !(output.bit << (output.enable_word * 16));
+                } else if let crate::statistics::Planes::FocusAreas(areas) = output.planes {
+                    let windows: Vec<_> = (0..areas.count as u64)
+                        .map(|i| {
+                            crate::statistics::FocusWindow::from_words_in(
+                                s.r(areas.first.0 + i * areas.stride),
+                                s.r(areas.first.1 + i * areas.stride),
+                                areas.units,
+                            )
+                        })
+                        .collect();
+                    self.statistics
+                        .as_ref()
+                        .ok_or("input-buffer output has no statistics source")?
+                        .complete_areas(cx, address, &windows)?;
                 } else {
                     self.statistics
                         .as_ref()
@@ -278,6 +318,7 @@ impl Device for InputBuffer {
             s.deadline = None;
             s.regs.insert(0, value & !1);
             s.regs.insert(self.wiring.status, 0);
+            s.latched = [0; 2];
             s.reset_deadline = None;
             if self.wiring.reset_ticks != 0 {
                 let Some(at) = cx.now().checked_add(self.wiring.reset_ticks) else {

@@ -13,13 +13,21 @@ same-origin Worker routes.
   newest published release that has a `patches.json` (pre-releases included),
   selected by publication time across all release-list pages.
 - `/releases/list` returns release history for the home and Releases pages.
+- `/releases/bodies` returns `{bodies, assets}`: each camera body's newest
+  published release with a `patches.json` that includes its
+  `<firmware>-latest.json` (keyed by firmware), and the tag of the newest
+  body-bearing release that carries each uploaded asset.
 - `/releases/<tag>/<file>` fetches that release file from GitHub server-side.
   These routes accept GET and HEAD. No GitHub token or browser credentials are
   forwarded. Tags use up to 96 ASCII letters, digits, periods, underscores or
   hyphens, starting with a letter or digit; filenames use the same characters.
-- The `RELEASES` KV namespace keeps the current release and each release file.
-  `/releases/current` answers from it and refreshes it from GitHub in the
+- The `RELEASES` KV namespace keeps the current release, release list, body
+  release map and each release file. `/releases/current`, `/releases/list` and
+  `/releases/bodies` answer from it and refresh it from GitHub in the
   background; release files fall back to it when GitHub fails.
+- Camera update routes read each body's newest release: `/ota/<firmware>/latest.json`
+  comes from that body's newest release containing `<firmware>-latest.json`, and
+  `/ota/store/<file>` comes from the newest body-bearing release carrying that asset.
 - Cloudflare's edge cache keeps current metadata for five minutes and release
   files for one year. Development routes read `FUJIMOD_PATCHES` with no cache.
   The browser verifies patches and SD card assets against their declared identities.
@@ -64,14 +72,31 @@ fetches release metadata and Markdown text; firmware patches are downloaded
 and verified when used.
 
 `LoadedRelease` includes all validated `PatchIndex` fields plus `tag`, `name`,
-`published_at`, `prerelease`, the absolute `assetBase` URL and optional
-`notesText` (Markdown text). `notes` retains the index's filename.
+`published_at`, `prerelease`, the absolute `assetBase` URL, `firmwareTags`
+(each included firmware's owning release tag), `releaseBases` (absolute
+`/releases/<tag>/` URLs keyed by release tag) and optional `notesText`
+(Markdown text). `notes` retains the index's filename.
+
+Filenames in `patches`, `notes` and `sd_card_files` stay plain catalog asset
+names. `releaseAssetUrl(release, name, releaseTag?)` resolves a name through
+`releaseBases[releaseTag]`, falling back to `assetBase`. Firmware patches and
+firmware-scoped card files resolve through `firmwareTags[firmware.id]`;
+processor, common and optional card files and release notes resolve through the
+current release. Pass `firmwareTags` and `releaseBases` to the patch worker so
+it resolves and verifies each firmware's patch against the same owner tag.
+
+`loadOtaRelease(assetBase, firmware)` fetches `<firmware>-latest.json` under the
+`assetBase` it is given. The web app passes each camera's own release base
+(`releaseBases[firmwareTags[<firmware id>]]`, otherwise `assetBase`), and each
+store file planned from a camera's manifest carries that camera's release tag
+and resolves under the same base. The browser therefore loads manifests and
+store files from `/releases/<tag>/`, never from the Worker's `/ota/` routes.
+
 The home controller exposes this value as `state.release`. To find download
 availability, find the entry in `state.release.firmwares` by the chosen DAT's
 SHA-256 and read `entry.downloads.sd_boot_v1` or `entry.downloads.sd_boot_v1_installable`.
 The validator fills missing switches with `false`; malformed values fail.
-Use `notesText` with the restricted renderer described above. Resolve patch
-filenames against `assetBase`, including when passing it to the patch worker.
+Use `notesText` with the restricted renderer described above.
 
 ## Emulator section
 
@@ -136,11 +161,13 @@ section is drawn as an SD card holding the card's file tree, with notes above
 the files they describe. Optional card files and `FUJIMOD/.git` (Track
 changes with Git) have include boxes; excluded files are dimmed.
 
-Choosing a camera loads `/ota/<FIRMWARE>/latest.json`, the camera update
-release whose store files fill `FUJIMOD/SYSTEM/STORE/`. The download writes
-the processor's boot files, the chosen card files, each camera's first-install
-`A.JSN` (generation 1) and `STATE.JSN`, and every store file once, checks each
-fetched file's size and SHA-256, and zips the card's root as
+Choosing a camera loads `<FIRMWARE>-latest.json` and its store files from that
+camera's own release under `/releases/<tag>/`, so a card still builds from the
+loaded release after a newer release publishes. The store files fill
+`FUJIMOD/SYSTEM/STORE/`. The download writes the processor's boot files, the
+chosen card files, each camera's first-install `A.JSN` (generation 1) and
+`STATE.JSN`, and every store file once, checks each fetched file's size and
+SHA-256, and zips the card's root as
 `fujimod-sd-card-<release>.zip`. With Git tracking, `FUJIMOD/.git` holds one
 commit of every file under `FUJIMOD/` and an index, so `git status` starts
 clean.

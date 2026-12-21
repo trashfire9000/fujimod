@@ -183,9 +183,27 @@ pub struct Identity {
     /// Zoom steps in the generated lens data (1 for a prime).
     #[serde(default = "one")]
     pub zoom_steps: u8,
+    /// The link protocol a current lens reports. Absent, the record reports
+    /// protocol 1.00 and the lens data no command families, which an X-E2S
+    /// 1.11 takes for a lens awaiting a firmware update.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protocol: Option<Protocol>,
 }
 fn one() -> u8 {
     1
+}
+
+/// A current lens's link protocol, as its records carry it. Declaring one also
+/// names the lens at record +0x10, where current lenses put it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Protocol {
+    /// Record +0x5a..+0x68 in hex: firmware revisions, the protocol version at
+    /// +0x62 (major) and +0x63 (minor), and the attribute bytes at +0x64.
+    pub record_revision: String,
+    /// The supported command families bitmap in hex, 50 bytes at lens data
+    /// 0x7200bf.
+    pub command_families: String,
 }
 
 /// A lens description, as `catalog/parts/<id>/part.json` carries it.
@@ -427,6 +445,10 @@ impl Description {
                 class_code: class.into(),
                 serial: serial.into(),
                 zoom_steps,
+                protocol: (id == "xf16-80-lens").then(|| Protocol {
+                    record_revision: "0148012102700271027189012200".into(),
+                    command_families: XF16_80_COMMAND_FAMILIES.into(),
+                }),
             }),
         })
     }
@@ -436,6 +458,9 @@ impl Description {
         Self::preset(id)
     }
 }
+
+/// The XF16-80's supported command families, as the XP4 lens manager reads them.
+const XF16_80_COMMAND_FAMILIES: &str = "01807c83d70107800100710107002501070000000303000001030000000000800000ff073f00000000001f0001003800ff03";
 
 /// Families the X-T5 and X-E5 send whose meaning is not modeled; they answer
 /// zero. The captured XF23mmF1.4 R answers 0x27 with zero too.
@@ -532,7 +557,7 @@ impl Description {
                     .identity
                     .as_ref()
                     .ok_or("an invented lens needs an identity")?;
-                records::generate(identity, optics, &self.motion, &self.id, &self.name)
+                records::generate(identity, optics, &self.motion, &self.name)
                     .map_err(|error| format!("lens {}: {error}", self.id))?
             }
         };
@@ -615,13 +640,15 @@ impl Spec {
     }
 
     /// The ring stop for an F-number in tenths: 0 for A, then the position
-    /// from 1. A stop the lens does not have is refused.
+    /// from 1. A stop the lens does not have is refused. A lens without a
+    /// ring leaves the aperture to the body, so A is its only position, as
+    /// on an empty mount.
     pub fn ring_stop(&self, f_tenths: u16) -> Result<u16, String> {
-        if !self.optics.aperture_ring {
-            return Err(format!("lens {} has no aperture ring", self.name));
-        }
         if f_tenths == 0 {
             return Ok(0);
+        }
+        if !self.optics.aperture_ring {
+            return Err(format!("lens {} has no aperture ring", self.name));
         }
         let authority = thirds(f_tenths);
         self.ring_stops()
@@ -635,6 +662,22 @@ impl Spec {
                     f_tenths as f64 / 10.0
                 )
             })
+    }
+
+    /// The zoom steps of the lens data: catalog 6 holds the count at
+    /// configuration 0x720f80, in the last four of its blocks. A lens without
+    /// that catalog, or one that declares none, has one step.
+    pub fn zoom_steps(&self) -> u8 {
+        self.catalogs
+            .iter()
+            .find(|catalog| catalog.selector == 6)
+            .and_then(|catalog| {
+                let blocks = catalog.data.len() / CATALOG_BLOCK_BYTES;
+                let at = blocks.checked_sub(4)? * CATALOG_BLOCK_BYTES + 0xf80;
+                catalog.data.get(at).copied()
+            })
+            .unwrap_or(1)
+            .max(1)
     }
 
     /// The blur circle of a defocus of the whole focus travel, in micrometres,

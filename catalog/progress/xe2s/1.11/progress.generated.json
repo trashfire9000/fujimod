@@ -244,7 +244,7 @@
         {
           "id": "sd-boot-v2-autostart-starts-in-emulator",
           "title": "SD boot v2: autostart starts in the emulator",
-          "result": "stale"
+          "result": "pass"
         },
         {
           "id": "sd-boot-v2-patch-triggers-fire-in-emulator",
@@ -423,7 +423,7 @@
           "id": "sd-boot-v2-autostart-starts-in-emulator",
           "label": "SD boot v2: autostart starts in the emulator",
           "stage": "sd-boot-v2-autostart-starts-in-emulator",
-          "result": "stale",
+          "result": "pass",
           "passed": 1,
           "total": 1,
           "milestone": true
@@ -786,14 +786,6 @@
           "milestone": true
         },
         {
-          "id": "walkthroughs/af",
-          "label": "af",
-          "stage": "walkthroughs",
-          "result": "not-run",
-          "passed": 0,
-          "total": 1
-        },
-        {
           "id": "walkthroughs/fujimod",
           "label": "fujimod",
           "stage": "walkthroughs",
@@ -804,14 +796,6 @@
         {
           "id": "walkthroughs/aspect-ratio",
           "label": "aspect-ratio",
-          "stage": "walkthroughs",
-          "result": "not-run",
-          "passed": 0,
-          "total": 1
-        },
-        {
-          "id": "walkthroughs/raw-crop-file",
-          "label": "raw-crop-file",
           "stage": "walkthroughs",
           "result": "not-run",
           "passed": 0,
@@ -1010,14 +994,6 @@
           "total": 1
         },
         {
-          "id": "walkthroughs/raw-view",
-          "label": "raw-view",
-          "stage": "walkthroughs",
-          "result": "not-run",
-          "passed": 0,
-          "total": 1
-        },
-        {
           "id": "walkthroughs/f-log",
           "label": "f-log",
           "stage": "walkthroughs",
@@ -1090,30 +1066,6 @@
           "total": 1
         },
         {
-          "id": "walkthroughs/recipe-qr-export",
-          "label": "recipe-qr-export",
-          "stage": "walkthroughs",
-          "result": "not-run",
-          "passed": 0,
-          "total": 1
-        },
-        {
-          "id": "walkthroughs/recipe-qr-import",
-          "label": "recipe-qr-import",
-          "stage": "walkthroughs",
-          "result": "not-run",
-          "passed": 0,
-          "total": 1
-        },
-        {
-          "id": "walkthroughs/snap-focus",
-          "label": "snap-focus",
-          "stage": "walkthroughs",
-          "result": "not-run",
-          "passed": 0,
-          "total": 1
-        },
-        {
           "id": "walkthroughs/recipe-exif",
           "label": "recipe-exif",
           "stage": "walkthroughs",
@@ -1140,14 +1092,6 @@
         {
           "id": "walkthroughs/date-stamp",
           "label": "date-stamp",
-          "stage": "walkthroughs",
-          "result": "not-run",
-          "passed": 0,
-          "total": 1
-        },
-        {
-          "id": "walkthroughs/zone-focus",
-          "label": "zone-focus",
           "stage": "walkthroughs",
           "result": "not-run",
           "passed": 0,
@@ -1210,24 +1154,8 @@
           "total": 1
         },
         {
-          "id": "walkthroughs/software-nd",
-          "label": "software-nd",
-          "stage": "walkthroughs",
-          "result": "not-run",
-          "passed": 0,
-          "total": 1
-        },
-        {
           "id": "walkthroughs/iso-auto-min-shutter",
           "label": "iso-auto-min-shutter",
-          "stage": "walkthroughs",
-          "result": "not-run",
-          "passed": 0,
-          "total": 1
-        },
-        {
-          "id": "walkthroughs/custom-settings-bkt",
-          "label": "custom-settings-bkt",
           "stage": "walkthroughs",
           "result": "not-run",
           "passed": 0,
@@ -1274,14 +1202,6 @@
           "total": 1
         },
         {
-          "id": "walkthroughs/ota-update",
-          "label": "ota-update",
-          "stage": "walkthroughs",
-          "result": "not-run",
-          "passed": 0,
-          "total": 1
-        },
-        {
           "id": "walkthroughs/internal-data-backup",
           "label": "internal-data-backup",
           "stage": "walkthroughs",
@@ -1308,54 +1228,6 @@
         {
           "id": "walkthroughs/live-view-speedups",
           "label": "live-view-speedups",
-          "stage": "walkthroughs",
-          "result": "not-run",
-          "passed": 0,
-          "total": 1
-        },
-        {
-          "id": "walkthroughs/eye-sensor-delay",
-          "label": "eye-sensor-delay",
-          "stage": "walkthroughs",
-          "result": "not-run",
-          "passed": 0,
-          "total": 1
-        },
-        {
-          "id": "walkthroughs/video-bitrate",
-          "label": "video-bitrate",
-          "stage": "walkthroughs",
-          "result": "not-run",
-          "passed": 0,
-          "total": 1
-        },
-        {
-          "id": "walkthroughs/language-font-guard",
-          "label": "language-font-guard",
-          "stage": "walkthroughs",
-          "result": "not-run",
-          "passed": 0,
-          "total": 1
-        },
-        {
-          "id": "walkthroughs/fast-processing",
-          "label": "fast-processing",
-          "stage": "walkthroughs",
-          "result": "not-run",
-          "passed": 0,
-          "total": 1
-        },
-        {
-          "id": "walkthroughs/boot-setup",
-          "label": "boot-setup",
-          "stage": "walkthroughs",
-          "result": "not-run",
-          "passed": 0,
-          "total": 1
-        },
-        {
-          "id": "walkthroughs/sd-autostart",
-          "label": "sd-autostart",
           "stage": "walkthroughs",
           "result": "not-run",
           "passed": 0,
@@ -1398,15 +1270,6 @@
           "milestone": true
         },
         {
-          "id": "mod-build/af",
-          "label": "af links",
-          "stage": "mod-build",
-          "result": "not-run",
-          "passed": 0,
-          "total": 1,
-          "milestone": true
-        },
-        {
           "id": "mod-build/fujimod",
           "label": "fujimod links",
           "stage": "mod-build",
@@ -1421,15 +1284,6 @@
           "stage": "mod-build",
           "result": "stale",
           "passed": 1,
-          "total": 1,
-          "milestone": true
-        },
-        {
-          "id": "mod-build/raw-crop-file",
-          "label": "raw-crop-file links",
-          "stage": "mod-build",
-          "result": "not-run",
-          "passed": 0,
           "total": 1,
           "milestone": true
         },
@@ -1554,8 +1408,8 @@
           "id": "mod-build/color-space",
           "label": "color-space links",
           "stage": "mod-build",
-          "result": "not-run",
-          "passed": 0,
+          "result": "stale",
+          "passed": 1,
           "total": 1,
           "milestone": true
         },
@@ -1599,8 +1453,8 @@
           "id": "mod-build/smooth-skin",
           "label": "smooth-skin links",
           "stage": "mod-build",
-          "result": "not-run",
-          "passed": 0,
+          "result": "stale",
+          "passed": 1,
           "total": 1,
           "milestone": true
         },
@@ -1643,15 +1497,6 @@
         {
           "id": "mod-build/highlight-meter",
           "label": "highlight-meter links",
-          "stage": "mod-build",
-          "result": "stale",
-          "passed": 1,
-          "total": 1,
-          "milestone": true
-        },
-        {
-          "id": "mod-build/raw-view",
-          "label": "raw-view links",
           "stage": "mod-build",
           "result": "stale",
           "passed": 1,
@@ -1707,8 +1552,8 @@
           "id": "mod-build/focalized-ui",
           "label": "focalized-ui links",
           "stage": "mod-build",
-          "result": "not-run",
-          "passed": 0,
+          "result": "stale",
+          "passed": 1,
           "total": 1,
           "milestone": true
         },
@@ -1716,8 +1561,8 @@
           "id": "mod-build/matte",
           "label": "matte links",
           "stage": "mod-build",
-          "result": "not-run",
-          "passed": 0,
+          "result": "stale",
+          "passed": 1,
           "total": 1,
           "milestone": true
         },
@@ -1736,33 +1581,6 @@
           "stage": "mod-build",
           "result": "stale",
           "passed": 1,
-          "total": 1,
-          "milestone": true
-        },
-        {
-          "id": "mod-build/recipe-qr-export",
-          "label": "recipe-qr-export links",
-          "stage": "mod-build",
-          "result": "not-run",
-          "passed": 0,
-          "total": 1,
-          "milestone": true
-        },
-        {
-          "id": "mod-build/recipe-qr-import",
-          "label": "recipe-qr-import links",
-          "stage": "mod-build",
-          "result": "not-run",
-          "passed": 0,
-          "total": 1,
-          "milestone": true
-        },
-        {
-          "id": "mod-build/snap-focus",
-          "label": "snap-focus links",
-          "stage": "mod-build",
-          "result": "not-run",
-          "passed": 0,
           "total": 1,
           "milestone": true
         },
@@ -1799,15 +1617,6 @@
           "stage": "mod-build",
           "result": "stale",
           "passed": 1,
-          "total": 1,
-          "milestone": true
-        },
-        {
-          "id": "mod-build/zone-focus",
-          "label": "zone-focus links",
-          "stage": "mod-build",
-          "result": "not-run",
-          "passed": 0,
           "total": 1,
           "milestone": true
         },
@@ -1875,29 +1684,11 @@
           "milestone": true
         },
         {
-          "id": "mod-build/software-nd",
-          "label": "software-nd links",
-          "stage": "mod-build",
-          "result": "stale",
-          "passed": 1,
-          "total": 1,
-          "milestone": true
-        },
-        {
           "id": "mod-build/iso-auto-min-shutter",
           "label": "iso-auto-min-shutter links",
           "stage": "mod-build",
           "result": "stale",
           "passed": 1,
-          "total": 1,
-          "milestone": true
-        },
-        {
-          "id": "mod-build/custom-settings-bkt",
-          "label": "custom-settings-bkt links",
-          "stage": "mod-build",
-          "result": "not-run",
-          "passed": 0,
           "total": 1,
           "milestone": true
         },
@@ -1932,8 +1723,8 @@
           "id": "mod-build/focus-bkt",
           "label": "focus-bkt links",
           "stage": "mod-build",
-          "result": "not-run",
-          "passed": 0,
+          "result": "stale",
+          "passed": 1,
           "total": 1,
           "milestone": true
         },
@@ -1943,15 +1734,6 @@
           "stage": "mod-build",
           "result": "stale",
           "passed": 1,
-          "total": 1,
-          "milestone": true
-        },
-        {
-          "id": "mod-build/ota-update",
-          "label": "ota-update links",
-          "stage": "mod-build",
-          "result": "not-run",
-          "passed": 0,
           "total": 1,
           "milestone": true
         },
@@ -1977,8 +1759,8 @@
           "id": "mod-build/hardware-divide-history",
           "label": "hardware-divide-history links",
           "stage": "mod-build",
-          "result": "not-run",
-          "passed": 0,
+          "result": "stale",
+          "passed": 1,
           "total": 1,
           "milestone": true
         },
@@ -1992,65 +1774,11 @@
           "milestone": true
         },
         {
-          "id": "mod-build/eye-sensor-delay",
-          "label": "eye-sensor-delay links",
-          "stage": "mod-build",
-          "result": "not-run",
-          "passed": 0,
-          "total": 1,
-          "milestone": true
-        },
-        {
-          "id": "mod-build/video-bitrate",
-          "label": "video-bitrate links",
-          "stage": "mod-build",
-          "result": "not-run",
-          "passed": 0,
-          "total": 1,
-          "milestone": true
-        },
-        {
-          "id": "mod-build/language-font-guard",
-          "label": "language-font-guard links",
-          "stage": "mod-build",
-          "result": "not-run",
-          "passed": 0,
-          "total": 1,
-          "milestone": true
-        },
-        {
-          "id": "mod-build/fast-processing",
-          "label": "fast-processing links",
-          "stage": "mod-build",
-          "result": "not-run",
-          "passed": 0,
-          "total": 1,
-          "milestone": true
-        },
-        {
-          "id": "mod-build/boot-setup",
-          "label": "boot-setup links",
-          "stage": "mod-build",
-          "result": "not-run",
-          "passed": 0,
-          "total": 1,
-          "milestone": true
-        },
-        {
-          "id": "mod-build/sd-autostart",
-          "label": "sd-autostart links",
-          "stage": "mod-build",
-          "result": "not-run",
-          "passed": 0,
-          "total": 1,
-          "milestone": true
-        },
-        {
           "id": "mod-build/focus-stacking",
           "label": "focus-stacking links",
           "stage": "mod-build",
-          "result": "not-run",
-          "passed": 0,
+          "result": "stale",
+          "passed": 1,
           "total": 1,
           "milestone": true
         },
@@ -2058,8 +1786,8 @@
           "id": "mod-build/restart-keeps-settings",
           "label": "restart-keeps-settings links",
           "stage": "mod-build",
-          "result": "not-run",
-          "passed": 0,
+          "result": "stale",
+          "passed": 1,
           "total": 1,
           "milestone": true
         }
@@ -2230,11 +1958,11 @@
     }
   },
   "mods": {
-    "af": "not-run",
+    "af": "inapplicable",
     "fujimod": "not-run",
     "aspect-ratio": "not-run",
     "raw-teleconverter": "inapplicable",
-    "raw-crop-file": "not-run",
+    "raw-crop-file": "inapplicable",
     "surround-view": "not-run",
     "desqueeze": "not-run",
     "desqueeze-jpeg": "not-run",
@@ -2251,6 +1979,7 @@
     "color-space": "not-run",
     "halation": "not-run",
     "light-leaks": "not-run",
+    "tone-effects": "inapplicable",
     "film-borders": "not-run",
     "clarity": "not-run",
     "smooth-skin": "not-run",
@@ -2259,7 +1988,7 @@
     "tone-steps": "not-run",
     "d-range-priority": "not-run",
     "highlight-meter": "not-run",
-    "raw-view": "not-run",
+    "raw-view": "inapplicable",
     "f-log": "not-run",
     "raw-exposure": "not-run",
     "hdmi-rec": "not-run",
@@ -2269,14 +1998,16 @@
     "matte": "not-run",
     "recipes": "not-run",
     "sd-boot-v2-runtime": "not-run",
-    "recipe-qr-export": "not-run",
-    "recipe-qr-import": "not-run",
-    "snap-focus": "not-run",
+    "recipe-qr-export": "inapplicable",
+    "recipe-qr-import": "inapplicable",
+    "rec-delivery": "inapplicable",
+    "snap-focus": "inapplicable",
+    "lens-compatibility": "inapplicable",
     "recipe-exif": "not-run",
     "hide-films": "not-run",
     "disposable": "not-run",
     "date-stamp": "not-run",
-    "zone-focus": "not-run",
+    "zone-focus": "inapplicable",
     "digital-focal-length": "inapplicable",
     "hud-layout": "not-run",
     "menu-order": "not-run",
@@ -2285,25 +2016,25 @@
     "bug-report": "not-run",
     "sd-volume-name": "not-run",
     "date-folders": "not-run",
-    "software-nd": "not-run",
+    "software-nd": "inapplicable",
     "iso-auto-min-shutter": "not-run",
-    "custom-settings-bkt": "not-run",
+    "custom-settings-bkt": "inapplicable",
     "ae-bkt-setting": "not-run",
     "multiple-exposure-control": "not-run",
     "interval-timer": "not-run",
     "focus-bkt": "not-run",
     "sd-boot-v2-stage1-internal-flash-install": "not-run",
-    "ota-update": "not-run",
+    "ota-update": "inapplicable",
     "internal-data-backup": "not-run",
     "hardware-divide": "not-run",
     "hardware-divide-history": "not-run",
     "live-view-speedups": "not-run",
-    "eye-sensor-delay": "not-run",
-    "video-bitrate": "not-run",
-    "language-font-guard": "not-run",
-    "fast-processing": "not-run",
-    "boot-setup": "not-run",
-    "sd-autostart": "not-run",
+    "eye-sensor-delay": "inapplicable",
+    "video-bitrate": "inapplicable",
+    "language-font-guard": "inapplicable",
+    "fast-processing": "inapplicable",
+    "boot-setup": "inapplicable",
+    "sd-autostart": "inapplicable",
     "focus-stacking": "not-run",
     "restart-keeps-settings": "not-run"
   }

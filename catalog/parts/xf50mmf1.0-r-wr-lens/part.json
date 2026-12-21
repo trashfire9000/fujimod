@@ -141,7 +141,11 @@
         "model_code": "EMX5010",
         "class_code": "XLPSA001",
         "serial": "EMU5010001",
-        "zoom_steps": 1
+        "zoom_steps": 1,
+        "protocol": {
+          "record_revision": "03410101023002200230d8010000",
+          "command_families": "01807c81df0007800100710107000000000000000103000001030000000000800000ff072300000000001f00010000000000"
+        }
       }
     }
   }

@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "size": 104,
+  "max_ranges": 4,
+  "symbols": {
+    "zero_ranges_entry": 0,
+    "zero_ranges_halt": 56,
+    "zero_ranges_config": 64,
+    "zero_ranges_ffinit_enter_ram": 100
+  }
+}

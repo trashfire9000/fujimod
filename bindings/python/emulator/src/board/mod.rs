@@ -1107,6 +1107,12 @@ impl Board {
     fn attach_lens(&mut self, part: &str) -> PyResult<()> {
         self.session_mut()?.attach_lens(&json(part)?).map_err(error)
     }
+    fn lens_zoom_step(&self) -> PyResult<u8> {
+        self.session()?.lens_zoom_step().map_err(error)
+    }
+    fn set_lens_zoom_step(&mut self, step: u8) -> PyResult<()> {
+        self.session_mut()?.set_lens_zoom_step(step).map_err(error)
+    }
     fn controls_connected(&self) -> PyResult<bool> {
         Ok(self.session()?.controls.is_some())
     }
@@ -1640,6 +1646,15 @@ impl Board {
     }
     fn guest_profile(&self) -> PyResult<String> {
         serde_json::to_string(&self.board()?.guest_profile()).map_err(|e| error(e.to_string()))
+    }
+    /// Each processor's data-cache profile as JSON: a list with `null` for a
+    /// processor whose data cache is not timed.
+    fn data_cache_profiles(&self) -> PyResult<String> {
+        serde_json::to_string(&self.board()?.data_cache_profiles().map_err(error)?)
+            .map_err(|e| error(e.to_string()))
+    }
+    fn reset_data_cache_profiles(&self) -> PyResult<()> {
+        self.board()?.reset_data_cache_profiles().map_err(error)
     }
     fn exit_counters(&self) -> PyResult<String> {
         serde_json::to_string(&self.board()?.exit_counters()).map_err(|e| error(e.to_string()))

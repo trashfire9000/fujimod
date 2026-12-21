@@ -149,6 +149,24 @@ impl Device for Controller {
         self.modes[index].device.lens_aperture_ring_mut()
     }
 
+    fn lens_zoom_ring(
+        &self,
+    ) -> Option<&(dyn fujimod_emulator_devices::capability::LensZoomRing + 'static)> {
+        self.modes
+            .iter()
+            .find_map(|mode| mode.device.lens_zoom_ring())
+    }
+
+    fn lens_zoom_ring_mut(
+        &mut self,
+    ) -> Option<&mut (dyn fujimod_emulator_devices::capability::LensZoomRing + 'static)> {
+        let index = self
+            .modes
+            .iter()
+            .position(|mode| mode.device.lens_zoom_ring().is_some())?;
+        self.modes[index].device.lens_zoom_ring_mut()
+    }
+
     fn fast_reads(
         &self,
         window_base: u64,

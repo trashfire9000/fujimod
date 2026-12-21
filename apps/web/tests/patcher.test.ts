@@ -311,6 +311,21 @@ test('new firmware entries extend the catalog without changing the page', () => 
   assert.equal(validateIndex(catalog).firmwares.length, 2);
 });
 
+test('distinct firmware digests may share a patch filename', () => {
+  const catalog = index(),
+    next = {
+      ...catalog.firmwares[0],
+      id: 'next-firmware',
+      sha256: 'c'.repeat(64),
+    };
+  catalog.firmwares.push(next);
+  catalog.patches[next.sha256] = catalog.patches[catalog.firmwares[0].sha256];
+  const validated = validateIndex(catalog);
+  assert.equal(validated.firmwares.length, 2);
+  assert.equal(validated.patches[catalog.firmwares[0].sha256], 'x70-110.fmpatch');
+  assert.equal(validated.patches[next.sha256], 'x70-110.fmpatch');
+});
+
 test('optional FP update output is reconstructed and hash checked', async () => {
   const base = text('stock');
   const expected = { ffboot: text('boot'), ffsys: text('system'), fpupdate: text('update') };

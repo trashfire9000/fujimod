@@ -153,6 +153,30 @@ test('development routes serve the configured release, observe edits, and refuse
     await writeFile(join(directory, 'EEEEEEEE.EEE'), 'unreferenced');
     expect(await (await fetch(`${base}/releases/v2/${manifest}`)).json()).toEqual(ota);
     expect(await (await fetch(`${base}/releases/v2/DDDDDDDD.DDD`)).text()).toBe('data');
+    const bodiesResponse = await fetch(`${base}/releases/bodies`);
+    expect(bodiesResponse.headers.get('cache-control')).toBe('no-store');
+    expect(await bodiesResponse.json()).toEqual({
+      bodies: {
+        'TEST-100': {
+          tag: 'v2',
+          name: 'v2',
+          published_at: index.built_utc,
+          prerelease: false,
+        },
+      },
+      assets: {
+        'patches.json': 'v2',
+        'test.fmpatch': 'v2',
+        'notes.md': 'v2',
+        'FFBOOT.BIN': 'v2',
+        [manifest]: 'v2',
+        'DDDDDDDD.DDD': 'v2',
+      },
+    });
+    expect(await (await fetch(`${base}/ota/TEST-100/latest.json`)).json()).toEqual(ota);
+    expect(await (await fetch(`${base}/ota/store/DDDDDDDD.DDD`)).text()).toBe('data');
+    expect((await fetch(`${base}/ota/TEST-200/latest.json`)).status).toBe(404);
+    expect((await fetch(`${base}/ota/store/EEEEEEEE.EEE`)).status).toBe(404);
     const manifestHead = await fetch(`${base}/releases/v2/${manifest}`, { method: 'HEAD' });
     expect(manifestHead.headers.get('content-type')).toBe('application/json');
     expect(await manifestHead.text()).toBe('');
@@ -162,6 +186,7 @@ test('development routes serve the configured release, observe edits, and refuse
     ota.fs['/firmware.patch'].sha256 = 'e'.repeat(64);
     await writeFile(join(directory, manifest), JSON.stringify(ota));
     expect((await fetch(`${base}/releases/v2/DDDDDDDD.DDD`)).status).toBe(404);
+    expect((await fetch(`${base}/ota/store/DDDDDDDD.DDD`)).status).toBe(404);
     expect(await (await fetch(`${base}/releases/v2/EEEEEEEE.EEE`)).text()).toBe('unreferenced');
     await writeFile(join(directory, manifest), JSON.stringify({ ...ota, firmware: 'OTHER-100' }));
     expect((await fetch(`${base}/releases/v2/EEEEEEEE.EEE`)).status).toBe(500);

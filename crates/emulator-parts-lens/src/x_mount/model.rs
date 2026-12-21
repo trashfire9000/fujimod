@@ -1,5 +1,5 @@
-//! The mounted lens: power gate, ready line, link state machine, motion and
-//! aperture ring.
+//! The mounted lens: power gate, ready line, link state machine, motion,
+//! aperture ring and zoom ring.
 use super::{CATALOG_BLOCK_BYTES, DescriptionTiming, IDENTIFICATION_BYTES, ReadCatalog, Spec};
 use fujimod_emulator_devices::checkpoint::Checkpoint;
 use fujimod_emulator_parts_io::serial::{Frame, Wire};
@@ -24,7 +24,8 @@ pub mod family {
     pub const APERTURE_STATE: u16 = 0x22;
     /// Focus state; answered with the focus position.
     pub const FOCUS_STATE: u16 = 0x23;
-    /// Zoom state; the mount has no zoom-ring model, so step 0.
+    /// Zoom state: the zoom ring's step in the low byte, its fraction (sign
+    /// and six bits) in the high byte, zero because the ring rests on a step.
     pub const ZOOM_STATE: u16 = 0x24;
     pub const DETAIL_STATUS: u16 = 0x26;
     pub const APERTURE_RING: u16 = 0x30;
@@ -350,11 +351,23 @@ struct State {
     /// The ring stop: 0 is A, 1 and above one third stop from the widest.
     aperture_ring: u16,
     aperture_ring_changed: bool,
+    /// The zoom ring's step, 0 at the short end; 0 on a prime.
+    #[serde(default)]
+    zoom_step: u8,
     reported_focus: Option<i16>,
     logged: BTreeSet<u32>,
     /// Off the mount: the body's clocks reach no lens and read the idle line.
     #[serde(default)]
     detached: bool,
+}
+
+/// The rings a photographer turns; they keep their positions when the body
+/// cuts the lens's power.
+#[derive(Clone, Copy, Default)]
+struct Rings {
+    aperture: u16,
+    aperture_changed: bool,
+    zoom_step: u8,
 }
 
 struct Unit {
@@ -383,8 +396,7 @@ impl Unit {
             0,
             Power::Off,
             BTreeSet::new(),
-            0,
-            false,
+            Rings::default(),
             Pins::default(),
         );
         Ok(Self {
@@ -402,8 +414,7 @@ impl Unit {
         epoch: u32,
         power: Power,
         logged: BTreeSet<u32>,
-        ring: u16,
-        changed: bool,
+        rings: Rings,
         pins: Pins,
     ) -> State {
         State {
@@ -418,8 +429,9 @@ impl Unit {
             settings: BTreeMap::new(),
             control20: None,
             staged_control20: None,
-            aperture_ring: ring,
-            aperture_ring_changed: changed,
+            aperture_ring: rings.aperture,
+            aperture_ring_changed: rings.aperture_changed,
+            zoom_step: rings.zoom_step,
             reported_focus: None,
             logged,
             detached: false,
@@ -467,7 +479,11 @@ impl Unit {
     fn tick(&mut self, now: u64, pins: Pins) {
         if pins != self.state.pins {
             let active = pins.active();
-            let ring = (self.state.aperture_ring, self.state.aperture_ring_changed);
+            let rings = Rings {
+                aperture: self.state.aperture_ring,
+                aperture_changed: self.state.aperture_ring_changed,
+                zoom_step: self.state.zoom_step,
+            };
             if active != self.state.pins.active() {
                 let epoch = self.state.epoch.wrapping_add(1);
                 let logged = std::mem::take(&mut self.state.logged);
@@ -478,8 +494,7 @@ impl Unit {
                 } else {
                     Power::Off
                 };
-                self.state =
-                    Self::reset_state(&self.spec, epoch, power, logged, ring.0, ring.1, pins);
+                self.state = Self::reset_state(&self.spec, epoch, power, logged, rings, pins);
                 self.logs.push(format!(
                     "x-mount lens ({}): supplies {}",
                     self.spec.name,
@@ -599,7 +614,7 @@ impl Unit {
                     ApertureStateLayout::StopByte => index << 8,
                 }
             }
-            ZOOM_STATE => 0,
+            ZOOM_STATE => u16::from(self.state.zoom_step),
             STATUS => {
                 self.spec.link.status
                     | if self.state.aperture_ring_changed {
@@ -1141,6 +1156,29 @@ impl Port {
     pub fn aperture_ring_stops(&self) -> Vec<u16> {
         self.0.lock().unwrap().spec.ring_stops()
     }
+    /// Turn the zoom ring to a step of the lens data's zoom table, 0 at the
+    /// short end. A prime has only step 0.
+    pub fn set_zoom_step(&self, step: u8) -> Result<(), String> {
+        let mut unit = self.0.lock().unwrap();
+        let steps = unit.spec.zoom_steps();
+        if step >= steps {
+            return Err(format!(
+                "lens {} has zoom steps 0 to {}; step {step} is outside them",
+                unit.spec.name,
+                steps - 1
+            ));
+        }
+        unit.state.zoom_step = step;
+        Ok(())
+    }
+    /// The zoom ring's step, 0 at the short end.
+    pub fn zoom_step(&self) -> u8 {
+        self.0.lock().unwrap().state.zoom_step
+    }
+    /// How many zoom steps the lens data declares; 1 for a prime.
+    pub fn zoom_steps(&self) -> u8 {
+        self.0.lock().unwrap().spec.zoom_steps()
+    }
     pub fn identification_reads(&self) -> u64 {
         self.0.lock().unwrap().state.link.identification_reads
     }
@@ -1191,6 +1229,7 @@ fn validate_state(unit: &Unit, state: &State) -> Result<(), String> {
             && (link.frames != 0 || state.operation_until.is_some())
         || (matches!(state.power, Power::Off) != !state.pins.active())
         || state.aperture_ring > unit.spec.ring_stops().len() as u16
+        || state.zoom_step >= unit.spec.zoom_steps()
         || !(link.body_identification.is_empty()
             || link.body_identification.len() == IDENTIFICATION_BYTES)
     {
@@ -1364,5 +1403,14 @@ impl fujimod_emulator_devices::capability::LensApertureRing for Port {
     }
     fn set_aperture_ring(&mut self, f_tenths: u16) -> Result<(), String> {
         Port::set_aperture_ring(self, f_tenths)
+    }
+}
+
+impl fujimod_emulator_devices::capability::LensZoomRing for Port {
+    fn zoom_step(&self) -> Result<u8, String> {
+        Ok(Port::zoom_step(self))
+    }
+    fn set_zoom_step(&mut self, step: u8) -> Result<(), String> {
+        Port::set_zoom_step(self, step)
     }
 }

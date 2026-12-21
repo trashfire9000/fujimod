@@ -3282,6 +3282,27 @@ mod domain_selection_tests {
     }
 
     #[test]
+    fn xh2s_shutter_routes_both_active_low_interrupts() {
+        let resolved = ResolvedConfiguration::bundled("xh2s-730").unwrap();
+        let windows = device_windows(&resolved, &super::catalog_dram(&resolved)).unwrap();
+        let gpio = windows
+            .iter()
+            .find(|window| window.kind == "gpio" && window.base == 0xff90_7000)
+            .unwrap();
+        let irqs = gpio.options["input_irqs"].as_array().unwrap();
+        for (pin, line) in [(0, 116), (1, 117)] {
+            let irq = irqs
+                .iter()
+                .find(|irq| {
+                    irq["port"].as_integer() == Some(0) && irq["pin"].as_integer() == Some(pin)
+                })
+                .unwrap();
+            assert_eq!(irq["line"].as_integer(), Some(line));
+            assert_eq!(irq["active_high"].as_bool(), Some(false));
+        }
+    }
+
+    #[test]
     fn xt5_431_puts_exactly_the_m4_group_in_the_domain_bus() {
         let all = xt5_windows();
         let mut tagged = all

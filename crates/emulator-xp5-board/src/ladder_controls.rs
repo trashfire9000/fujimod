@@ -938,12 +938,20 @@ fn xh2s_extension(options: &mut ladders::Options, initial_mode: u16) -> Result<(
         "Encoder sampler 0x172d364 reads ADC8/9. Phase 3 to 2 to 0 to 1 to 3 emits CMDL_RIGHT (0x27).",
     )));
 
-    options.gpio_keys.push(ladders::GpioKey {
-        key: Key::MovieRecord,
-        pin: Pin { port: 0, pin: 13 },
-        active_high: false,
-        basis: "Physical scanner code 63 (FUNC_REC) reads GPIO 0.13 active low.".into(),
-    });
+    options.gpio_keys.extend([
+        ladders::GpioKey {
+            key: Key::MovieRecord,
+            pin: Pin { port: 0, pin: 13 },
+            active_high: false,
+            basis: "Physical scanner code 63 (FUNC_REC) reads GPIO 0.13 active low.".into(),
+        },
+        ladders::GpioKey {
+            key: Key::Iso,
+            pin: Pin { port: 0, pin: 14 },
+            active_high: false,
+            basis: "The X-H2S ISO contact is GPIO 0.14, active low.".into(),
+        },
+    ]);
     Ok(())
 }
 
@@ -1523,6 +1531,7 @@ fn extension_ids(
                     "movie_recording_button",
                     "Movie recording button",
                 ),
+                (Key::Iso, "iso_button", "ISO button"),
                 (
                     Key::StickUpLeft,
                     "focus_stick.up_left",
@@ -1640,7 +1649,7 @@ pub fn panel_names(resolved: &ResolvedConfiguration) -> Result<crate::panel::Nam
         Some(control)
             if matches!(
                 body.as_str(),
-                "xt5" | "x100vi" | "xh2" | "xs20" | "xe5" | "xm5"
+                "xt5" | "x100vi" | "xh2" | "xh2s" | "xs20" | "xe5" | "xm5"
             ) =>
         {
             Some((
@@ -2304,6 +2313,35 @@ mod tests {
         assert_eq!(
             wires,
             [5, 6, 11, 12, 13, 14].map(|channel| ladders::Wire::Adc { channel }),
+        );
+    }
+
+    #[test]
+    fn xh2s_iso_contact_is_wired() {
+        let resolved = ResolvedConfiguration::bundled("xh2s-730").unwrap();
+        let options = ladders(&resolved).unwrap().unwrap();
+        let names = panel_names(&resolved).unwrap();
+        assert_eq!(names.keys[&Key::Iso].0, "iso_button");
+        let iso = options
+            .gpio_keys
+            .iter()
+            .find(|key| key.key == Key::Iso)
+            .unwrap();
+        assert_eq!((iso.pin.port, iso.pin.pin, iso.active_high), (0, 14, false));
+    }
+
+    #[test]
+    fn xh2s_shutter_contacts_are_wired() {
+        let resolved = ResolvedConfiguration::bundled("xh2s-730").unwrap();
+        let names = panel_names(&resolved).unwrap();
+        assert_eq!(
+            names.shutter.unwrap().1,
+            [Pin { port: 0, pin: 0 }, Pin { port: 0, pin: 1 }]
+        );
+        let controls = resolved.reference.physical_controls.unwrap();
+        assert_eq!(
+            controls["controls"]["shutter_button"]["connection_ids"],
+            serde_json::json!(["controls-gpio-0-0", "controls-gpio-0-1"])
         );
     }
 

@@ -465,6 +465,14 @@ pub trait Device: Send + std::any::Any {
     ) -> Option<&mut (dyn crate::capability::LensApertureRing + 'static)> {
         None
     }
+    fn lens_zoom_ring(&self) -> Option<&(dyn crate::capability::LensZoomRing + 'static)> {
+        None
+    }
+    fn lens_zoom_ring_mut(
+        &mut self,
+    ) -> Option<&mut (dyn crate::capability::LensZoomRing + 'static)> {
+        None
+    }
     fn serial_backup_power(&self) -> Option<&(dyn crate::capability::SerialBackupPower + 'static)> {
         None
     }

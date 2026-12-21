@@ -11,7 +11,7 @@
     "sha256": "178d15f8153a8bf1fa6491fc8401e6501fddee3cf8d184b1713eefdda23ae63b"
   },
   "input_readers": {
-    "calibration": null,
+    "calibration": 9717904,
     "scanner": {
       "stable_offset": 21,
       "stable_width": 1,
@@ -4035,9 +4035,10 @@
     {
       "id": "row-23",
       "event": 811,
-      "debug_key": "S-B",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "shutter_speed_dial"
       },
       "scanner": {
         "index": 23,
@@ -4066,9 +4067,10 @@
     {
       "id": "row-24",
       "event": 810,
-      "debug_key": "S-T",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "shutter_speed_dial"
       },
       "scanner": {
         "index": 24,
@@ -4097,9 +4099,10 @@
     {
       "id": "row-25",
       "event": 809,
-      "debug_key": "S-1/1",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "shutter_speed_dial"
       },
       "scanner": {
         "index": 25,
@@ -4128,9 +4131,10 @@
     {
       "id": "row-26",
       "event": 808,
-      "debug_key": "S-1/2",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "shutter_speed_dial"
       },
       "scanner": {
         "index": 26,
@@ -4159,9 +4163,10 @@
     {
       "id": "row-27",
       "event": 807,
-      "debug_key": "S-1/4",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "shutter_speed_dial"
       },
       "scanner": {
         "index": 27,
@@ -4190,9 +4195,10 @@
     {
       "id": "row-28",
       "event": 806,
-      "debug_key": "S-1/8",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "shutter_speed_dial"
       },
       "scanner": {
         "index": 28,
@@ -4221,9 +4227,10 @@
     {
       "id": "row-29",
       "event": 805,
-      "debug_key": "S-1/15",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "shutter_speed_dial"
       },
       "scanner": {
         "index": 29,
@@ -4252,9 +4259,10 @@
     {
       "id": "row-30",
       "event": 804,
-      "debug_key": "S-1/30",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "shutter_speed_dial"
       },
       "scanner": {
         "index": 30,
@@ -4283,9 +4291,10 @@
     {
       "id": "row-31",
       "event": 803,
-      "debug_key": "S-1/60",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "shutter_speed_dial"
       },
       "scanner": {
         "index": 31,
@@ -4314,9 +4323,10 @@
     {
       "id": "row-32",
       "event": 802,
-      "debug_key": "S-1/125",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "shutter_speed_dial"
       },
       "scanner": {
         "index": 32,
@@ -4347,7 +4357,8 @@
       "event": 801,
       "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "shutter_speed_dial"
       },
       "scanner": {
         "index": 33,
@@ -4376,9 +4387,10 @@
     {
       "id": "row-34",
       "event": 800,
-      "debug_key": "S-1/250",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "shutter_speed_dial"
       },
       "scanner": {
         "index": 34,
@@ -4407,9 +4419,10 @@
     {
       "id": "row-35",
       "event": 799,
-      "debug_key": "S-1/500",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "shutter_speed_dial"
       },
       "scanner": {
         "index": 35,
@@ -4438,9 +4451,10 @@
     {
       "id": "row-36",
       "event": 798,
-      "debug_key": "S-1/1000",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "shutter_speed_dial"
       },
       "scanner": {
         "index": 36,
@@ -4469,9 +4483,10 @@
     {
       "id": "row-37",
       "event": 797,
-      "debug_key": "S-1/2000",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "shutter_speed_dial"
       },
       "scanner": {
         "index": 37,
@@ -4500,9 +4515,10 @@
     {
       "id": "row-38",
       "event": 796,
-      "debug_key": "S-1/4000",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "shutter_speed_dial"
       },
       "scanner": {
         "index": 38,
@@ -4531,9 +4547,10 @@
     {
       "id": "row-39",
       "event": 795,
-      "debug_key": "S-A",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "shutter_speed_dial"
       },
       "scanner": {
         "index": 39,
@@ -4562,9 +4579,10 @@
     {
       "id": "row-40",
       "event": 830,
-      "debug_key": "E-D-3.0",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "exposure_compensation_dial"
       },
       "scanner": {
         "index": 40,
@@ -4593,9 +4611,10 @@
     {
       "id": "row-41",
       "event": 829,
-      "debug_key": "E-D-2.7",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "exposure_compensation_dial"
       },
       "scanner": {
         "index": 41,
@@ -4624,9 +4643,10 @@
     {
       "id": "row-42",
       "event": 828,
-      "debug_key": "E-D-2.3",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "exposure_compensation_dial"
       },
       "scanner": {
         "index": 42,
@@ -4655,9 +4675,10 @@
     {
       "id": "row-43",
       "event": 827,
-      "debug_key": "E-D-2.0",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "exposure_compensation_dial"
       },
       "scanner": {
         "index": 43,
@@ -4688,7 +4709,8 @@
       "event": 826,
       "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "exposure_compensation_dial"
       },
       "scanner": {
         "index": 44,
@@ -4719,7 +4741,8 @@
       "event": 825,
       "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "exposure_compensation_dial"
       },
       "scanner": {
         "index": 45,
@@ -4748,9 +4771,10 @@
     {
       "id": "row-46",
       "event": 824,
-      "debug_key": "E-D-1.0",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "exposure_compensation_dial"
       },
       "scanner": {
         "index": 46,
@@ -4779,9 +4803,10 @@
     {
       "id": "row-47",
       "event": 823,
-      "debug_key": "E-D-0.7",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "exposure_compensation_dial"
       },
       "scanner": {
         "index": 47,
@@ -4810,9 +4835,10 @@
     {
       "id": "row-48",
       "event": 822,
-      "debug_key": "E-D-0.3",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "exposure_compensation_dial"
       },
       "scanner": {
         "index": 48,
@@ -4841,9 +4867,10 @@
     {
       "id": "row-49",
       "event": 821,
-      "debug_key": "E-D=0",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "exposure_compensation_dial"
       },
       "scanner": {
         "index": 49,
@@ -4872,9 +4899,10 @@
     {
       "id": "row-50",
       "event": 820,
-      "debug_key": "E-D+0.3",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "exposure_compensation_dial"
       },
       "scanner": {
         "index": 50,
@@ -4903,9 +4931,10 @@
     {
       "id": "row-51",
       "event": 819,
-      "debug_key": "E-D+0.7",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "exposure_compensation_dial"
       },
       "scanner": {
         "index": 51,
@@ -4934,9 +4963,10 @@
     {
       "id": "row-52",
       "event": 818,
-      "debug_key": "E-D+1.0",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "exposure_compensation_dial"
       },
       "scanner": {
         "index": 52,
@@ -4967,7 +4997,8 @@
       "event": 817,
       "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "exposure_compensation_dial"
       },
       "scanner": {
         "index": 53,
@@ -4998,7 +5029,8 @@
       "event": 816,
       "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "exposure_compensation_dial"
       },
       "scanner": {
         "index": 54,
@@ -5027,9 +5059,10 @@
     {
       "id": "row-55",
       "event": 815,
-      "debug_key": "E-D+2.0",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "exposure_compensation_dial"
       },
       "scanner": {
         "index": 55,
@@ -5058,9 +5091,10 @@
     {
       "id": "row-56",
       "event": 814,
-      "debug_key": "E-D+2.3",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "exposure_compensation_dial"
       },
       "scanner": {
         "index": 56,
@@ -5089,9 +5123,10 @@
     {
       "id": "row-57",
       "event": 813,
-      "debug_key": "E-D+2.7",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "exposure_compensation_dial"
       },
       "scanner": {
         "index": 57,
@@ -5120,9 +5155,10 @@
     {
       "id": "row-58",
       "event": 812,
-      "debug_key": "E-D+3.0",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "exposure_compensation_dial"
       },
       "scanner": {
         "index": 58,
@@ -5151,9 +5187,10 @@
     {
       "id": "row-59",
       "event": 1323,
-      "debug_key": "DRV-PANO",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "drive_dial"
       },
       "scanner": {
         "index": 59,
@@ -5182,9 +5219,10 @@
     {
       "id": "row-60",
       "event": 1325,
-      "debug_key": "DRV-MULTI",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "drive_dial"
       },
       "scanner": {
         "index": 60,
@@ -5215,7 +5253,8 @@
       "event": 1330,
       "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "drive_dial"
       },
       "scanner": {
         "index": 61,
@@ -5244,9 +5283,10 @@
     {
       "id": "row-62",
       "event": 1324,
-      "debug_key": "DRV-ADV",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "drive_dial"
       },
       "scanner": {
         "index": 62,
@@ -5275,9 +5315,10 @@
     {
       "id": "row-63",
       "event": 1326,
-      "debug_key": "DRV-ONE",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "drive_dial"
       },
       "scanner": {
         "index": 63,
@@ -5306,9 +5347,10 @@
     {
       "id": "row-64",
       "event": 1327,
-      "debug_key": "DRV-C_L",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "drive_dial"
       },
       "scanner": {
         "index": 64,
@@ -5337,9 +5379,10 @@
     {
       "id": "row-65",
       "event": 1328,
-      "debug_key": "DRV-C_H",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "drive_dial"
       },
       "scanner": {
         "index": 65,
@@ -5368,9 +5411,10 @@
     {
       "id": "row-66",
       "event": 1329,
-      "debug_key": "DRV-BKT",
+      "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "drive_dial"
       },
       "scanner": {
         "index": 66,
@@ -5401,7 +5445,8 @@
       "event": 1331,
       "debug_key": null,
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "drive_dial"
       },
       "scanner": {
         "index": 67,
@@ -5705,7 +5750,11 @@
         "control_id": "rear_command_dial"
       },
       "scanner": null,
-      "electrical": null
+      "electrical": {
+        "kind": "gpio_fixed_cycle",
+        "connection_id": "controls-encoder-3-8-3-9",
+        "cycle_sign": -1
+      }
     },
     {
       "id": "encoder-44",
@@ -5716,27 +5765,41 @@
         "control_id": "rear_command_dial"
       },
       "scanner": null,
-      "electrical": null
+      "electrical": {
+        "kind": "gpio_fixed_cycle",
+        "connection_id": "controls-encoder-3-8-3-9",
+        "cycle_sign": 1
+      }
     },
     {
       "id": "encoder-558",
       "event": 558,
       "debug_key": "CMD2_L",
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "front_command_dial"
       },
       "scanner": null,
-      "electrical": null
+      "electrical": {
+        "kind": "gpio_fixed_cycle",
+        "connection_id": "controls-encoder-3-13-3-14",
+        "cycle_sign": -1
+      }
     },
     {
       "id": "encoder-559",
       "event": 559,
       "debug_key": "CMD2_R",
       "target": {
-        "kind": "unclaimed"
+        "kind": "control",
+        "control_id": "front_command_dial"
       },
       "scanner": null,
-      "electrical": null
+      "electrical": {
+        "kind": "gpio_fixed_cycle",
+        "connection_id": "controls-encoder-3-13-3-14",
+        "cycle_sign": 1
+      }
     },
     {
       "id": "debug-51",

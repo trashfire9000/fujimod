@@ -3044,6 +3044,17 @@
         "model_code": {
           "type": "string"
         },
+        "protocol": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/XMountLensProtocol"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The link protocol a current lens reports; absent, protocol 1.00."
+        },
         "serial": {
           "type": "string"
         },
@@ -3185,6 +3196,25 @@
         "aperture_ring",
         "stabilizer",
         "closest_focus_cm"
+      ],
+      "type": "object"
+    },
+    "XMountLensProtocol": {
+      "additionalProperties": false,
+      "description": "A current lens's link protocol, as its records carry it.",
+      "properties": {
+        "command_families": {
+          "description": "The 50-byte supported command families bitmap in hex.",
+          "type": "string"
+        },
+        "record_revision": {
+          "description": "Identification record +0x5a..+0x68 in hex, the protocol version at\n+0x62 and +0x63.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "record_revision",
+        "command_families"
       ],
       "type": "object"
     },

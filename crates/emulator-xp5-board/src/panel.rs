@@ -886,6 +886,31 @@ mod tests {
     }
 
     #[test]
+    fn xh2s_iso_and_shutter_drive_the_active_low_contacts() {
+        let switches = SwitchPanel::new(xh2s(3774).wiring).unwrap();
+        let gpio = |pin, high| Signal::Gpio {
+            node: "gpio".into(),
+            pin: Pin { port: 0, pin },
+            high,
+        };
+        let iso = switches.transition("iso_button", "pressed").unwrap();
+        assert!(iso.signals().unwrap().contains(&gpio(14, false)));
+        let released = iso.transition("iso_button", "released").unwrap();
+        assert!(released.signals().unwrap().contains(&gpio(14, true)));
+        let mut shutter = released;
+        for (position, half_high, full_high) in [
+            ("half", false, true),
+            ("full", false, false),
+            ("released", true, true),
+        ] {
+            shutter = shutter.transition("shutter_button", position).unwrap();
+            let signals = shutter.signals().unwrap();
+            assert!(signals.contains(&gpio(0, half_high)), "{position}");
+            assert!(signals.contains(&gpio(1, full_high)), "{position}");
+        }
+    }
+
+    #[test]
     fn xh2s_stick_closes_two_wires_until_released() {
         let switches = SwitchPanel::new(xh2s(3774).wiring).unwrap();
         for (direction, sample) in [

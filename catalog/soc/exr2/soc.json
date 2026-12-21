@@ -31,7 +31,12 @@
         "data_cache": {
           "line_bytes": 32,
           "sets": 128,
-          "ways": 4
+          "ways": 4,
+          "timing": {
+            "fill_cycles": 56,
+            "write_back_cycles": 0,
+            "preload_fills": 2
+          }
         }
       },
       "evidence": [
@@ -85,7 +90,12 @@
         "data_cache": {
           "line_bytes": 32,
           "sets": 128,
-          "ways": 4
+          "ways": 4,
+          "timing": {
+            "fill_cycles": 56,
+            "write_back_cycles": 0,
+            "preload_fills": 2
+          }
         }
       },
       "evidence": [

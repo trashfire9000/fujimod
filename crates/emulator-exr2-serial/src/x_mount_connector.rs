@@ -303,6 +303,16 @@ impl Device for XMountLens {
     ) -> Option<&mut (dyn fujimod_emulator_devices::capability::LensApertureRing + 'static)> {
         Some(self)
     }
+    fn lens_zoom_ring(
+        &self,
+    ) -> Option<&(dyn fujimod_emulator_devices::capability::LensZoomRing + 'static)> {
+        Some(self)
+    }
+    fn lens_zoom_ring_mut(
+        &mut self,
+    ) -> Option<&mut (dyn fujimod_emulator_devices::capability::LensZoomRing + 'static)> {
+        Some(self)
+    }
     fn read(&mut self, cx: &mut Cx<'_>, address: u64, size: u8) -> u64 {
         self.transport.read(cx, address, size)
     }
@@ -375,6 +385,18 @@ impl fujimod_emulator_devices::capability::LensApertureRing for XMountLens {
         match &self.port {
             Some(port) => port.set_aperture_ring(ring),
             None => Ok(()),
+        }
+    }
+}
+impl fujimod_emulator_devices::capability::LensZoomRing for XMountLens {
+    fn zoom_step(&self) -> Result<u8, String> {
+        Ok(self.port.as_ref().map_or(0, x_mount::Port::zoom_step))
+    }
+    fn set_zoom_step(&mut self, step: u8) -> Result<(), String> {
+        match &self.port {
+            Some(port) => port.set_zoom_step(step),
+            None if step == 0 => Ok(()),
+            None => Err("the X-mount has no lens to zoom".into()),
         }
     }
 }

@@ -45,7 +45,7 @@ function harness(fetcher: typeof fetch, known = new Map<string, Uint8Array>()) {
 function release(
   tag: string,
   date: string,
-  options: { prerelease?: boolean; draft?: boolean; patch?: boolean } = {},
+  options: { prerelease?: boolean; draft?: boolean; patch?: boolean; assets?: string[] } = {},
 ) {
   return {
     tag_name: tag,
@@ -54,7 +54,10 @@ function release(
     body: `Notes ${tag}`,
     draft: options.draft ?? false,
     prerelease: options.prerelease ?? false,
-    assets: options.patch === false ? [] : [{ name: 'patches.json', state: 'uploaded' }],
+    assets:
+      options.patch === false
+        ? []
+        : (options.assets ?? ['patches.json']).map((name) => ({ name, state: 'uploaded' })),
   };
 }
 test('current selects newest published patch release across pages, includes prereleases and caches for five minutes', async () => {
@@ -83,7 +86,7 @@ test('current selects newest published patch release across pages, includes prer
   expect(fetcher).toHaveBeenCalledTimes(2);
   for (const [url, init] of fetcher.mock.calls) {
     expect(url instanceof Request ? url.url : url.toString()).toMatch(
-      /^https:\/\/api.github.com\/repos\/justjake\/fujimod\/releases\?/,
+      /^https:\/\/api.github.com\/repos\/openfugaku\/openfugaku-tools\/releases\?/,
     );
     expect(new Headers(init?.headers).has('authorization')).toBe(false);
     expect(new Headers(init?.headers).has('cookie')).toBe(false);
@@ -100,7 +103,7 @@ test('asset bytes are proxied server-side with a long cache and HEAD shares the 
   expect(response.headers.get('cache-control')).toContain('s-maxage=31536000');
   expect(response.headers.has('set-cookie')).toBe(false);
   expect(fetcher.mock.calls[0][0]).toBe(
-    'https://github.com/justjake/fujimod/releases/download/v2/test.fmpatch',
+    'https://github.com/openfugaku/openfugaku-tools/releases/download/v2/test.fmpatch',
   );
   const head = await h.request('/releases/v2/test.fmpatch', 'HEAD');
   expect(await head.text()).toBe('');
@@ -163,6 +166,68 @@ test('the release list carries every published release with notes from the same 
   expect(JSON.parse(new TextDecoder().decode(h.known.get('current'))).tag).toBe('v1');
   expect(fetcher).toHaveBeenCalledOnce();
 });
+test('bodies reports each firmware in its newest release and to which release each asset belongs', async () => {
+  const fetcher = vi.fn<typeof fetch>(async () =>
+    Response.json([
+      release('v1', '2026-10-20', {
+        assets: ['patches.json', 'x70-110-latest.json', 'xe2s-111-latest.json', 'old.bin'],
+      }),
+      release('v2', '2026-10-21', {
+        assets: ['patches.json', 'x70-110-latest.json', 'new.bin'],
+      }),
+    ]),
+  );
+  const h = harness(fetcher);
+  const response = await h.request('/releases/bodies');
+  expect(response.headers.get('cache-control')).toBe('public, max-age=0, s-maxage=300');
+  const expected = {
+    bodies: {
+      'x70-110': { tag: 'v2', name: 'Release v2', published_at: '2026-10-21', prerelease: false },
+      'xe2s-111': { tag: 'v1', name: 'Release v1', published_at: '2026-10-20', prerelease: false },
+    },
+    assets: {
+      'patches.json': 'v2',
+      'x70-110-latest.json': 'v2',
+      'new.bin': 'v2',
+      'xe2s-111-latest.json': 'v1',
+      'old.bin': 'v1',
+    },
+  };
+  expect(await response.json()).toEqual(expected);
+  expect(JSON.parse(new TextDecoder().decode(h.known.get('bodies')))).toEqual(expected);
+  expect(JSON.parse(new TextDecoder().decode(h.known.get('current'))).tag).toBe('v2');
+  expect(
+    JSON.parse(new TextDecoder().decode(h.known.get('list'))).map(
+      ({ version }: { version: string }) => version,
+    ),
+  ).toEqual(['v2', 'v1']);
+});
+test('a stored body release map answers while GitHub refuses, and a refresh replaces it', async () => {
+  const ok = harness(async () =>
+    Response.json([
+      release('v1', '2026-10-20', { assets: ['patches.json', 'x70-110-latest.json'] }),
+    ]),
+  );
+  await ok.request('/releases/bodies');
+  const stored = JSON.parse(new TextDecoder().decode(ok.known.get('bodies')));
+  expect(stored.bodies['x70-110'].tag).toBe('v1');
+  const limited = harness(async () => new Response(null, { status: 403 }), ok.known);
+  const bodies = await limited.request('/releases/bodies');
+  expect(bodies.status).toBe(200);
+  expect(await bodies.json()).toEqual(stored);
+  const refreshed = harness(
+    async () =>
+      Response.json([
+        release('v2', '2026-10-21', { assets: ['patches.json', 'x70-110-latest.json'] }),
+        release('v1', '2026-10-20', { assets: ['patches.json', 'x70-110-latest.json'] }),
+      ]),
+    ok.known,
+  );
+  await refreshed.request('/releases/bodies');
+  const updated = JSON.parse(new TextDecoder().decode(ok.known.get('bodies')));
+  expect(updated.bodies['x70-110'].tag).toBe('v2');
+  expect(updated.assets['x70-110-latest.json']).toBe('v2');
+});
 test('a stored release list answers while GitHub refuses, and a refresh replaces it', async () => {
   const ok = harness(async () => Response.json([release('v1', '2026-10-20T00:00:00Z')]));
   await ok.request('/releases/list');
@@ -192,6 +257,7 @@ test('malformed and traversing paths and non-read methods never reach GitHub', a
   ])
     expect((await h.request(path)).status).toBe(404);
   expect((await h.request('/releases/current', 'POST')).status).toBe(405);
+  expect((await h.request('/releases/bodies', 'POST')).status).toBe(405);
   expect(fetcher).not.toHaveBeenCalled();
 });
 test('ordinary routes pass to the static asset binding', async () => {

@@ -1002,7 +1002,7 @@
                 "decoder": 0,
                 "selections": [
                   {
-                    "choice": 1,
+                    "choice": 0,
                     "word": 0
                   },
                   {
@@ -2141,6 +2141,9 @@
           "output_settle_ticks": 2,
           "reset_ready": true
         },
+        "companion": {
+          "kind": "companion"
+        },
         "control_bus0": {
           "kind": "i2c",
           "modes": [
@@ -2165,6 +2168,12 @@
           "stop_ticks": 2,
           "output_hold": true
         },
+        "dram_controller": {
+          "kind": "dram"
+        },
+        "dram_phy": {
+          "kind": "dram-phy"
+        },
         "face_detector": {
           "kind": "face-detector",
           "mode": "retained_words"
@@ -2184,6 +2193,9 @@
           "max_command_capture_bytes": 524288,
           "copy_profile": "vg-32bpp-untile-unrotated",
           "clear_profile": "declared-vg-ui-primitives-unmeasured"
+        },
+        "hdmi": {
+          "kind": "hdmi"
         },
         "hdmisink": {
           "kind": "hdmi-sink",
@@ -2233,9 +2245,15 @@
           "resize": "declared_packed_pyramid",
           "resize_ticks": 50000
         },
+        "memory_dma": {
+          "kind": "memory-dma"
+        },
         "nand": {
           "kind": "nand",
           "erase_ticks": 64
+        },
+        "peripheral_11_spi2serial": {
+          "kind": "spi-controller"
         },
         "peripheral_15_image_input": {
           "kind": "image-input",
@@ -2270,6 +2288,12 @@
               "delay_ticks": 2
             }
           }
+        },
+        "peripheral_18_parameters": {
+          "kind": "parameters"
+        },
+        "peripheral_23_outputcontrol": {
+          "kind": "block86000"
         },
         "peripheral_27_displayformatter": {
           "kind": "formatter",
@@ -2325,6 +2349,9 @@
           "kind": "core-release",
           "released": false
         },
+        "reset_control": {
+          "kind": "reset"
+        },
         "scanout": {
           "kind": "scanout",
           "ram_bytes": 536870912,
@@ -2335,6 +2362,9 @@
           "rectangle_profile": "exr2-signed-ycbcr-rectangle-overlay-unmeasured",
           "max_pixels": 8847360,
           "reset_ticks": 2
+        },
+        "sd_clocks": {
+          "kind": "sdhci-clocks"
         },
         "serial_audio_transmitter": {
           "kind": "serial-audio-transmitter",
@@ -2400,6 +2430,12 @@
               "high": true
             }
           ]
+        },
+        "serial_spi1": {
+          "kind": "spi-controller"
+        },
+        "serial_spi3": {
+          "kind": "spi-controller"
         },
         "statistics": {
           "kind": "statistics",
@@ -3399,6 +3435,12 @@
           "port": 4,
           "pin": 4,
           "active_level": false
+        },
+        {
+          "kind": "gpio",
+          "port": 0,
+          "pin": 11,
+          "active_level": false
         }
       ]
     },
@@ -3409,6 +3451,12 @@
         {
           "kind": "gpio",
           "port": 3,
+          "pin": 10,
+          "active_level": false
+        },
+        {
+          "kind": "gpio",
+          "port": 0,
           "pin": 10,
           "active_level": false
         }
