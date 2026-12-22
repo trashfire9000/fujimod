@@ -575,25 +575,35 @@ struct JankerRecordView: View {
     let top = Self.arcRadius + 24
     let height = top + Self.ringOuter / 2 + 6
     let controls = screen.controls
-    let last = max(controls.count - 1, 1)
     return ZStack {
       controlRing(outer: Self.ringOuter, shutterSize: 76)
         .position(x: width / 2, y: top)
-      ForEach(Array(controls.enumerated()), id: \.element.code) { index, control in
-        let angle = (controls.count > 1 ? -160 + 140 * Double(index) / Double(last) : -90) * .pi / 180
-        ringChip(control)
-          .position(
-            x: width / 2 + Self.arcRadius * CGFloat(cos(angle)),
-            y: top + Self.arcRadius * CGFloat(sin(angle)))
-          .opacity(quickMenuOpen ? 0 : 1)
-          .allowsHitTesting(!quickMenuOpen)
-      }
+      ringChips(controls: controls, width: width, top: top)
       reviewButton
         .position(x: 46, y: height - 30)
       quickButton
         .position(x: width - 46, y: height - 30)
     }
     .frame(width: width, height: height)
+  }
+
+  private func ringChips(controls: [RecordControl], width: CGFloat, top: CGFloat) -> some View {
+    ForEach(Array(controls.enumerated()), id: \.element.code) { index, control in
+      ringChip(control)
+        .position(ringChipPosition(index: index, count: controls.count, width: width, top: top))
+        .opacity(quickMenuOpen ? 0 : 1)
+        .allowsHitTesting(!quickMenuOpen)
+    }
+  }
+
+  private func ringChipPosition(index: Int, count: Int, width: CGFloat, top: CGFloat) -> CGPoint {
+    let last = max(count - 1, 1)
+    let degrees: Double = count > 1 ? -160.0 + 140.0 * Double(index) / Double(last) : -90.0
+    let angle = degrees * Double.pi / 180.0
+    return CGPoint(
+      x: width / 2.0 + Self.arcRadius * CGFloat(cos(angle)),
+      y: top + Self.arcRadius * CGFloat(sin(angle))
+    )
   }
 
   private func ringChip(_ control: RecordControl) -> some View {

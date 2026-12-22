@@ -28,14 +28,38 @@ struct Root: View {
   @Environment(\.scenePhase) private var scenePhase
   @EnvironmentObject var session: Session
   var body: some View {
+    lifecycleBoundTabs
+      .alert(
+        shortcuts.prompt?.title ?? "",
+        isPresented: shortcutPromptPresented,
+        presenting: shortcuts.prompt,
+        actions: shortcutAlertActions,
+        message: shortcutAlertMessage
+      )
+      .onOpenURL(perform: handleOpenURL)
+  }
+
+  private var shortcutPromptPresented: Binding<Bool> {
+    Binding(
+      get: { shortcuts.prompt != nil },
+      set: { if !$0 { shortcuts.prompt = nil } }
+    )
+  }
+
+  private var baseTabs: some View {
     TabView(selection: Binding(get: { session.view.tab }, set: { session.send(.navigate($0)) })) {
       ForEach(session.view.destinations, id: \.tab) { destination in
         content(destination).tabItem {
           Label(destination.title, systemImage: destination.symbol)
         }.tag(destination.tab)
       }
-    }.reviewAccessory(session)
-      .environment(shortcuts)
+    }
+    .reviewAccessory(session)
+    .environment(shortcuts)
+  }
+
+  private var alertBoundTabs: some View {
+    baseTabs
       #if os(iOS)
         .onReceive(ContactAlerts.shared.$cameraRequested.receive(on: DispatchQueue.main)) { requested in
           guard requested else { return }
@@ -50,6 +74,10 @@ struct Root: View {
       #endif
       .cameraRegistration(session)
       .modifier(ImportConfirmation())
+  }
+
+  private var lifecycleBoundTabs: some View {
+    alertBoundTabs
       .onChange(of: scenePhase, initial: true) {
         if scenePhase == .active { network.start() } else { network.stop() }
       }
@@ -68,42 +96,43 @@ struct Root: View {
       .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
         TransferStatus.shared.foreground()
       }
-      .alert(shortcuts.prompt?.title ?? "", isPresented: Binding(
-        get: { shortcuts.prompt != nil },
-        set: { if !$0 { shortcuts.prompt = nil } }
-      ), presenting: shortcuts.prompt) { prompt in
-        if prompt.kind == .unavailable {
-          Button("OK", role: .cancel) {}
-        } else {
-          Button("Add Shortcut") { Task { await shortcuts.add(prompt.pane) } }
-          Button(prompt.kind == .failed ? "Try Again" : "Run Shortcut") {
-            Task { await shortcuts.run(prompt.pane) }
-          }
-          Button("Cancel", role: .cancel) {}
-        }
-      } message: { prompt in
-        switch prompt.kind {
-        case .setup: Text("Add Fujimod iPhone once for Wi-Fi, hotspot and recovery. Then return to Fujimod and run it.")
-        case .failed: Text(verbatim: prompt.message)
-        case .unavailable: Text(verbatim: prompt.message + "\nOpen Settings → \(prompt.pane.settingsPane) manually.")
-        }
+  }
+
+  @ViewBuilder private func shortcutAlertActions(_ prompt: SettingsShortcuts.Prompt) -> some View {
+    if prompt.kind == .unavailable {
+      Button("OK", role: .cancel) {}
+    } else {
+      Button("Add Shortcut") { Task { await shortcuts.add(prompt.pane) } }
+      Button(prompt.kind == .failed ? "Try Again" : "Run Shortcut") {
+        Task { await shortcuts.run(prompt.pane) }
       }
-      .onOpenURL { url in
-        switch url {
-        case DeliveryActivity.cameraURL:
-          #if os(iOS)
-            ContactAlerts.shared.shortcutReturned()
-          #endif
-          session.send(.navigate(.camera))
-        case DeliveryActivity.hotspotURL:
-          Task { await shortcuts.request(.hotspot) }
-        default:
-          let failure = shortcuts.handleError(url)
-          #if os(iOS)
-            if let failure { ContactAlerts.shared.shortcutFailed(failure) }
-          #endif
-        }
-      }
+      Button("Cancel", role: .cancel) {}
+    }
+  }
+
+  @ViewBuilder private func shortcutAlertMessage(_ prompt: SettingsShortcuts.Prompt) -> some View {
+    switch prompt.kind {
+    case .setup: Text("Add Fujimod iPhone once for Wi-Fi, hotspot and recovery. Then return to Fujimod and run it.")
+    case .failed: Text(verbatim: prompt.message)
+    case .unavailable: Text(verbatim: prompt.message + "\nOpen Settings → \(prompt.pane.settingsPane) manually.")
+    }
+  }
+
+  private func handleOpenURL(_ url: URL) {
+    switch url {
+    case DeliveryActivity.cameraURL:
+      #if os(iOS)
+        ContactAlerts.shared.shortcutReturned()
+      #endif
+      session.send(.navigate(.camera))
+    case DeliveryActivity.hotspotURL:
+      Task { await shortcuts.request(.hotspot) }
+    default:
+      let failure = shortcuts.handleError(url)
+      #if os(iOS)
+        if let failure { ContactAlerts.shared.shortcutFailed(failure) }
+      #endif
+    }
   }
 
   @ViewBuilder private func content(_ destination: Destination) -> some View {
