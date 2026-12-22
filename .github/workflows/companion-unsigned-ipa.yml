@@ -30,6 +30,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Checkout OpenCine submodule
+        run: git submodule update --init apps/companion/OpenCine
+
       - name: Xcode diagnostics
         run: |
           ls -d /Applications/Xcode*.app || true

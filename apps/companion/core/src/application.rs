@@ -1,6 +1,7 @@
 pub(crate) mod telemetry;
 use crate::inspection::{AssetResult, AssetTask, Inspect, Inspector};
 use crate::preview::{Album, CameraPreview, PhotoInput};
+use crate::record::{RecordEffect, RecordInput, RecordScreen, Recorder};
 use crate::timeline::{Timeline, TimelineInput, TimelineScreen};
 use crate::{
     Transfers,
@@ -80,6 +81,7 @@ pub enum Event {
     Back,
     Library(LibraryEvent),
     Connection(Connect),
+    Record(RecordInput),
     History,
     HistoryPage(u32),
     Cleanup(String, bool),
@@ -115,6 +117,7 @@ pub enum Effect {
     Read(ReadCurrent),
     Authorize(Access),
     Device(Device),
+    Record(RecordEffect),
     File(FileTask),
     Asset(AssetTask),
 }
@@ -144,6 +147,7 @@ impl Companion {
             tab: Tab::Settings,
             library: true,
             settings: Library::studio(),
+            record: Recorder::studio(),
             cameras: [
                 ("X70", vec![5, 2, 6, 3, 9, 8, 4]),
                 ("X100T", vec![1, 2, 3, 4, 7, 8, 9]),
@@ -188,6 +192,7 @@ pub struct Model {
     library: bool,
     settings: Library,
     connection: Connection,
+    record: Recorder,
     history: Option<usize>,
 }
 #[derive(Serialize, Facet)]
@@ -231,6 +236,7 @@ pub struct Screen {
     favorites: Vec<Favorite>,
     settings: Browser,
     connection: ConnectionScreen,
+    record: RecordScreen,
     history: Option<u32>,
     cleanup: Option<crate::cleanup::CleanupPrompt>,
     cleanup_result: Option<String>,
@@ -359,6 +365,24 @@ impl App for Companion {
                     body.album.advance();
                 }
                 m.connection.geo.tick();
+                m.record.pulse();
+            }
+            Event::Record(input) => {
+                let (wifi, destination, camera, address) = m.connection.record_target();
+                let (effect, stop_sync) =
+                    m.record.update(input, wifi, destination, camera, address);
+                let mut command = render::render();
+                if stop_sync {
+                    let (devices, _) = m.connection.update(Connect::Stop, &self.transfers);
+                    for device in devices {
+                        command = command.and(Command::notify_shell(device).into());
+                    }
+                }
+                if let Some(effect) = effect {
+                    command = command.and(Command::notify_shell(effect).into());
+                }
+                self.sync_review(m);
+                return command;
             }
 
             Event::SelectCamera(id) => {
@@ -523,7 +547,9 @@ impl App for Companion {
             pc_event: m.pc_event.clone(),
             metrics: Default::default(),
             preview: body.map(|c| c.album.view(&c.name)),
-            ticking: m.connection.geo.busy() || m.cameras.iter().any(|c| c.album.running()),
+            ticking: m.connection.geo.busy()
+                || m.record.is_recording()
+                || m.cameras.iter().any(|c| c.album.running()),
             destinations: [
                 (Tab::Camera, "Camera", "camera"),
                 (Tab::Record, "Record", "record.circle"),
@@ -574,6 +600,7 @@ impl App for Companion {
             connection: m
                 .connection
                 .view(&self.transfers, m.history.filter(|_| m.tab == Tab::Review)),
+            record: m.record.view(),
             cleanup: self.transfers.cleanup.prompt().map(|mut prompt| {
                 prompt.camera = m
                     .connection

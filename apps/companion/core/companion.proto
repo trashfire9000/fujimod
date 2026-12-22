@@ -26,14 +26,34 @@ package fujimod.sync.rec;
 // Unknown fields are ignored. Unknown advisories never add image bytes.
 // No capability handshake, manifest, RPC runtime or release version.
 message Frame {
+  // Authenticated contact metadata, covered by the existing control tag.
+  // Absent or zero clears; 1..3600 schedules the next contact in seconds.
+  optional uint32 expect_contact_seconds = 12;
+  reserved 13;
+  // One disconnected-idle attempt record in an idle probe: exactly 128 bytes,
+  // 32 little-endian uint32 words starting with magic 0x42534d46 and
+  // version 1. Signed words: 9 (stock Wi-Fi status), 19 (best RSSI).
+  optional bytes benchmark_record = 14;
+  // Marks expect_contact_seconds as a benchmark deadline: a miss asks the
+  // phone owner to recover the hotspot instead of reporting overdue contact.
+  optional bool benchmark_expectation = 15;
+  // Camera event log in any authenticated idle probe: whole 40-byte
+  // little-endian lib/log records, oldest first, each sent once. Words:
+  // sequence, coarse tick, timer offset, event, context, subject,
+  // argument0, argument1, callback, invocation. Event numbers follow
+  // lib/log events.def at the camera build's commit. Two-byte key.
+  optional bytes camera_log = 16;
   oneof body {
     bytes jpeg = 1;       // 1..131072 original bytes. No compression or escaping.
     Advisory advisory = 2;
     Offer offer = 3;
     Decision decision = 4;
-    // Alternative authenticated record 1. A WANT reply authorizes exactly
+    // Alternative authenticated record 1, after one depth-1 advisory or none.
+    // Without an advisory it may instead follow idle_probe exchanges, as the
+    // next odd record N. A WANT reply (record 2, or N+1) authorizes exactly
     // this many raw bytes (1..67108864), no framing and no Photos import.
-    // Final authenticated decision 4294967295 must be BENCHMARK_DONE.
+    // Final authenticated decision 4294967295 must be BENCHMARK_DONE, and
+    // the payload ends the connection.
     uint32 benchmark_bytes = 5;
     // Idle Sync session. Camera sends authenticated ready=true once (record 1).
     // The phone can then push any number of fixes without a camera request.

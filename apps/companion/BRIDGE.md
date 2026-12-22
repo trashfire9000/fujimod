@@ -122,3 +122,15 @@ Run from this directory after [Apple setup](README.md#build) and
 ```
 
 [Loopback and hardware checks](README.md#repeatable-tests) cover the worker.
+
+## ImageCaptureCore USB
+
+Companion's Apple adapter attaches to an open ImageCaptureCore camera. The OS owns the
+USB interface and PTP session. The caller supplies the next transaction ID and routes
+removal and session closure to the adapter. Only one command may be outstanding.
+The adapter uses the [managed PTP transport](../../crates/ptp/MANAGED.md) for SD card
+files, RAW development and USB tether preview. Events arrive independently.
+
+Verify the callback boundary with synthetic camera replies before a read-only
+GetDeviceInfo check on an attached X70. Confirm the response packet and transaction
+ID on hardware before testing camera-specific modes.

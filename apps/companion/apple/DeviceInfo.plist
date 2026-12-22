@@ -24,7 +24,9 @@
 	<key>CFBundleShortVersionString</key>
 	<string>0.1</string>
 	<key>CFBundleVersion</key>
-	<string>24</string>
+	<string>31</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Control your connected Fujifilm camera and read photographs over USB.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Find your camera and receive photographs over Wi-Fi.</string>
 	<key>NSLocationDefaultAccuracyReduced</key>
@@ -47,6 +49,7 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>
+		<string>audio</string>
 	</array>
 	<key>UILaunchScreen</key>
 	<dict/>

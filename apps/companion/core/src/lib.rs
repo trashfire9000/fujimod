@@ -14,6 +14,7 @@ mod pairing;
 mod preview;
 mod profiles;
 mod receiver;
+mod record;
 mod registration;
 #[cfg(target_os = "macos")]
 pub use receiver::benchmark_once;
@@ -47,6 +48,7 @@ pub unsafe extern "C" fn fm_prepare_photo(
 
 mod connection;
 mod geolocation;
+mod image_capture;
 mod inspection;
 #[cfg(feature = "jvm")]
 mod jvm;

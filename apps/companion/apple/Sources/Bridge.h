@@ -28,3 +28,25 @@ void fm_receive(const void *app, const void *receiver, const char *folder, const
                 const char *address, bool trace, void *context,
                 bool (*callback)(void *, const uint8_t *, size_t, void *publication));
 bool fm_gallery_action(const void *receiver, const uint8_t *input, size_t length);
+void *fm_record_new(void);
+bool fm_record_command(const void *handle, const uint8_t *input, size_t length);
+void fm_record_stop(const void *handle);
+void fm_record_free(void *handle);
+void fm_record_start(const void *handle, uint8_t transport, bool has_wifi, uint32_t wifi,
+                     const char *destination, const char *camera, const char *address,
+                     const uint8_t guid[16], void *context,
+                     void (*on_frame)(void *, const uint8_t *, size_t),
+                     void (*on_state)(void *, const uint8_t *, size_t));
+
+// ImageCaptureCore owns the session. Run on a serial worker, carrying next_id
+// across calls. All pointers are borrowed only for the synchronous call.
+// Submit calls fm_ic_reply once before returning, or returns without a reply
+// on disconnection or timeout. Never pass exchange to an asynchronous handler.
+typedef void (*FMICSubmit)(void *context, const uint8_t *command, size_t command_len,
+                           const uint8_t *out_data, size_t out_len, size_t limit, void *exchange);
+void fm_ic_reply(void *exchange, const uint8_t *data, size_t length,
+                 const uint8_t *response, size_t response_len);
+bool fm_ic_run(void *context, FMICSubmit submit, uint32_t *next_id,
+               const uint8_t *request, size_t request_len,
+               const uint8_t *raf, size_t raf_len, FMBytes *result);
+FMBytes fm_ic_event(const uint8_t *packet, size_t length);

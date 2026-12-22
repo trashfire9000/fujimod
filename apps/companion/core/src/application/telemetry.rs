@@ -130,6 +130,7 @@ impl Event {
             Self::Back => "Event.back",
             Self::Library(input) => input.diagnostic_name(),
             Self::Connection(input) => return input.diagnostic_name(),
+            Self::Record(_) => "Event.record",
             Self::History => "Event.history",
             Self::Cleanup(_, true) => "Event.deleteImported",
             Self::Cleanup(_, false) => "Event.keepOriginals",

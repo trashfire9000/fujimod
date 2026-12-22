@@ -171,4 +171,30 @@ import XCTest
     XCTAssertTrue(fm_pairing_identity([UInt8](repeating: 7, count: 32), &scope))
     XCTAssertEqual(String(decoding: scope, as: UTF8.self), "3ae2c4d4f2ae37257f7403c52063c7b7")
   }
+
+  func testRecordTabTransportAndFocus() throws {
+    let app = AppCore()
+    XCTAssertEqual(try app.view().record.transport, .personalHotspot)
+    XCTAssertEqual(try app.view().record.phase, .idle)
+    _ = try app.update(.record(.selectTransport(.cameraRemoteAp)))
+    XCTAssertEqual(try app.view().record.transport, .cameraRemoteAp)
+    let startEffects = try app.update(.record(.start))
+    XCTAssertTrue(startEffects.contains {
+      if case .record(.start(transport: .cameraRemoteAp, wifi: _, destination: _, camera: _, address: _)) = $0.effect {
+        true
+      } else {
+        false
+      }
+    })
+    XCTAssertEqual(try app.view().record.phase, .connecting)
+    _ = try app.update(.record(.ended))
+    XCTAssertEqual(try app.view().record.phase, .idle)
+
+    let studio = AppCore(studio: true)
+    XCTAssertEqual(try studio.view().record.phase, .live)
+    _ = try studio.update(.record(.command(.focus(column: 99, row: 0))))
+    XCTAssertEqual(try studio.view().record.focusPoint, FocusPoint(column: 13, row: 1))
+    _ = try studio.update(.record(.command(.toggleMovie)))
+    XCTAssertTrue(try studio.view().record.isRecording)
+  }
 }

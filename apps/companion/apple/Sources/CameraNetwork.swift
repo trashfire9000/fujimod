@@ -3,31 +3,182 @@ import CompanionTypes
 import Network
 import SwiftUI
 
-enum NetworkSettings {
-  case hotspot, wifi
+enum NetworkSettings: String, CaseIterable {
+  case hotspot, wifi, enable, restart, recovery
 
-  @MainActor func open() {
-    Task {
-      await open { await UIApplication.shared.open($0) }
+  var name: String { ShortcutFile.name }
+
+  // Stable action IDs shared with core/src/timeline.rs.
+  var actionID: Int {
+    switch self {
+    case .wifi: 1
+    case .hotspot: 2
+    case .enable: 3
+    case .restart: 4
+    case .recovery: 5
     }
   }
 
-  @MainActor func open(using attempt: (URL) async -> Bool) async {
-    // iOS reports URL acceptance, not which pane appeared. Try App-Prefs
-    // last because it can land on Apps even when the URL succeeds.
-    let (pane, root) = switch self {
-    case .hotspot: ("PersonalHotspot", "INTERNET_TETHERING")
-    case .wifi: ("WiFi", "WIFI")
+  var buttonTitle: String {
+    switch self {
+    case .hotspot: "Open Personal Hotspot Settings"
+    case .wifi: "Open Wi-Fi Settings"
+    case .enable: "Enable Personal Hotspot"
+    case .restart: "Restart Personal Hotspot"
+    case .recovery: "Open Hotspot and Return"
     }
-    let links = [
-      "settings-navigation://com.apple.Settings.\(pane)",
-      "prefs:root=\(root)",
-      "App-Prefs:root=\(root)",
-    ]
-    for link in links {
-      if await attempt(URL(string: link)!) { return }
+  }
+
+  var settingsPane: String { self == .wifi ? "Wi-Fi" : "Personal Hotspot" }
+
+  func runURL(id: UUID) -> URL {
+    URL(string: "shortcuts://x-callback-url/run-shortcut")!.appending(queryItems: [
+      URLQueryItem(name: "name", value: name),
+      URLQueryItem(name: "input", value: "text"),
+      URLQueryItem(name: "text", value: rawValue),
+      URLQueryItem(name: "x-error", value: "fujimod://shortcut-error/\(id.uuidString)"),
+    ])
+  }
+}
+
+enum ShortcutFile {
+  static let name = "Fujimod iPhone"
+
+  static func importURL() throws -> URL {
+    guard let signed = Bundle.main.url(forResource: "iPhone.generated", withExtension: "shortcut") else {
+      throw CocoaError(.fileNoSuchFile)
     }
-    _ = await attempt(URL(string: UIApplication.openSettingsURLString)!)
+    // Shortcuts uses the imported filename when naming the shortcut.
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent(name + ".shortcut")
+    try Data(contentsOf: signed).write(to: file, options: .atomic)
+    return file
+  }
+}
+
+@MainActor @Observable final class SettingsShortcuts {
+  struct Prompt: Equatable {
+    enum Kind { case setup, failed, unavailable }
+    let pane: NetworkSettings
+    let kind: Kind
+    var message: String = ""
+    var title: String { kind == .unavailable ? "Can’t Open Shortcuts" : ShortcutFile.name }
+  }
+
+  // One shortcut run: the handoff ID and the failure shown, if any.
+  struct Outcome: Equatable {
+    let run: UUID
+    var error: String?
+  }
+
+  var prompt: Prompt?
+  private let defaults: UserDefaults
+  private let open: (URL) async -> Bool
+  private let importFile: () throws -> URL
+  private let record: (String, [String: Int], String) -> Void
+
+  private enum Phase: Int { case prepare = 1, add, launch, callback }
+
+  @discardableResult
+  private func fail(_ pane: NetworkSettings, _ phase: Phase, _ description: String,
+                    domain: String? = nil, code: String? = nil) -> String {
+    let reason = [domain, code].compactMap { $0 }.joined(separator: " · ")
+    let message = [description, reason].filter { !$0.isEmpty }.joined(separator: "\n")
+    var fields = ["stage": 1001, "phase": phase.rawValue, "value": pane.actionID,
+                  "result": Self.domainID(domain)]
+    if let code, let number = Int(code) { fields["code"] = number }
+    record("Connect.failure", fields, message)
+    prompt = Prompt(pane: pane, kind: phase == .callback ? .failed : .unavailable,
+                    message: pane.buttonTitle + "\n" + message)
+    return message
+  }
+
+  private static func domainID(_ domain: String?) -> Int {
+    switch domain {
+    case nil: 0
+    case NSCocoaErrorDomain: 1
+    case "WFWorkflowErrorDomain": 2
+    case "WFActionErrorDomain": 3
+    case "ShortcutsErrorDomain": 4
+    case NSURLErrorDomain: 5
+    default: 6
+    }
+  }
+  private static let runKey = ShortcutFile.name + ".run"
+  private static let commandKey = ShortcutFile.name + ".command"
+
+  init(defaults: UserDefaults = .standard,
+       importFile: @escaping () throws -> URL = ShortcutFile.importURL,
+       record: @escaping (String, [String: Int], String) -> Void = { Diagnostics.shared.record($0, $1, message: $2) },
+       open: @escaping (URL) async -> Bool = { await UIApplication.shared.open($0) }) {
+    self.importFile = importFile
+    self.record = record
+    self.defaults = defaults
+    self.open = open
+  }
+
+  private var lastRun: UUID? {
+    defaults.string(forKey: Self.runKey).flatMap(UUID.init(uuidString:))
+  }
+
+  private func clearRun() {
+    defaults.removeObject(forKey: Self.runKey)
+    defaults.removeObject(forKey: Self.commandKey)
+  }
+
+  func request(_ pane: NetworkSettings) async {
+    if lastRun != nil {
+      await run(pane)
+    } else {
+      prompt = Prompt(pane: pane, kind: .setup)
+    }
+  }
+
+  func add(_ pane: NetworkSettings) async {
+    // An import sheet can be canceled. Only a run attempts to establish installation.
+    clearRun()
+    prompt = nil
+    do {
+      let file = try importFile()
+      if await !open(file) {
+        fail(pane, .add, "iOS couldn’t open the shortcut file for import.")
+      }
+    } catch {
+      let failure = error as NSError
+      fail(pane, .prepare, failure.localizedDescription, domain: failure.domain, code: String(failure.code))
+    }
+  }
+
+  @discardableResult
+  func run(_ pane: NetworkSettings) async -> Outcome {
+    // Persist the latest command before handoff, including across relaunches.
+    let id = UUID()
+    prompt = nil
+    defaults.set(id.uuidString, forKey: Self.runKey)
+    defaults.set(pane.rawValue, forKey: Self.commandKey)
+    var outcome = Outcome(run: id)
+    if await !open(pane.runURL(id: id)), lastRun == id {
+      clearRun()
+      outcome.error = fail(pane, .launch, "iOS couldn’t open Shortcuts.")
+    }
+    return outcome
+  }
+
+  // Returns the failed run when the callback belongs to the latest one.
+  @discardableResult
+  func handleError(_ url: URL) -> Outcome? {
+    guard url.scheme == "fujimod", url.host == "shortcut-error", url.pathComponents.count == 2,
+          let id = UUID(uuidString: url.lastPathComponent), id == lastRun,
+          let command = defaults.string(forKey: Self.commandKey),
+          let pane = NetworkSettings(rawValue: command) else { return nil }
+    clearRun()
+    let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+    func parameter(_ name: String) -> String? {
+      items.first { $0.name == name && !($0.value ?? "").isEmpty }?.value
+    }
+    let message = fail(pane, .callback,
+      parameter("errorMessage") ?? "Shortcuts returned an error without a message.",
+      domain: parameter("errorDomain"), code: parameter("errorCode"))
+    return Outcome(run: id, error: message)
   }
 }
 
@@ -208,6 +359,7 @@ struct PhoneWiFi: Equatable {
 }
 
 struct WiFiSection: View {
+  @Environment(SettingsShortcuts.self) private var shortcuts
   @ObservedObject var network: CameraNetwork
   var body: some View {
     Section {
@@ -215,11 +367,24 @@ struct WiFiSection: View {
       LabeledContent("IP Address") {
         Text(network.wifi?.address ?? "—").monospacedDigit().textSelection(.enabled)
       }
-      Button("Open Personal Hotspot Settings") { NetworkSettings.hotspot.open() }
-      Button("Open Wi-Fi Settings") { NetworkSettings.wifi.open() }
+      settingsButton(.hotspot)
+      settingsButton(.recovery)
+      settingsButton(.wifi)
     } header: {
       Text("Wi-Fi").font(.headline).foregroundStyle(.primary).textCase(nil)
     }
+  }
+
+  private func settingsButton(_ pane: NetworkSettings) -> some View {
+    Button(pane.buttonTitle) { Task { await shortcuts.request(pane) } }
+      .contextMenu {
+        if pane == .hotspot {
+          ForEach([NetworkSettings.enable, .restart], id: \.self) { command in
+            Button(command.buttonTitle) { Task { await shortcuts.request(command) } }
+          }
+        }
+        Button("Add Shortcut") { Task { await shortcuts.add(pane) } }
+      }
   }
 }
 

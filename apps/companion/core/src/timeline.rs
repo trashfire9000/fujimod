@@ -192,6 +192,10 @@ impl PairingMonitor {
     }
 }
 
+// The Shortcuts shell emits a Connect.failure using only numeric fields.
+// Keep these IDs in sync with SettingsShortcuts in CameraNetwork.swift.
+const SHORTCUT_STAGE: i64 = 1001;
+
 impl Signal {
     fn get(&self, field: &str) -> i64 {
         self.fields.get(field).copied().unwrap_or_default()
@@ -210,6 +214,7 @@ impl Signal {
                     | "receiveError"
                     | "pairingError"
                     | "Connect.failure"
+                    | "diagnostics.failure"
                     | "Connect.expired"
             )
     }
@@ -260,6 +265,8 @@ impl Signal {
         let event = self.event.as_str();
         let value = self.get("value");
         match event {
+            "diagnostics.failure" => "Diagnostics upload failed",
+            "Connect.failure" if stage == SHORTCUT_STAGE => "Shortcut failed",
             "pc.listen" => "Waiting for playback import",
             "pc.progress" if self.fields.get("bytes") == Some(&0) => "Receiving photo",
             "pc.progress" => "Photo received",
@@ -295,6 +302,37 @@ impl Signal {
                 )
             } else {
                 "PC AUTO SAVE".into()
+            };
+        }
+        if event == "diagnostics.failure" {
+            return format!("Code {}", self.get("code"));
+        }
+        if event == "Connect.failure" && stage == SHORTCUT_STAGE {
+            let action = match value {
+                1 => "Open Wi-Fi Settings",
+                2 => "Open Personal Hotspot Settings",
+                3 => "Enable Personal Hotspot",
+                4 => "Restart Personal Hotspot",
+                5 => "Open Hotspot and Return",
+                _ => "Fujimod iPhone",
+            };
+            let phase = match self.get("phase") {
+                1 => "Prepare file",
+                2 => "Import",
+                3 => "Launch",
+                _ => "Run",
+            };
+            let domain = match self.get("result") {
+                1 => "NSCocoaErrorDomain",
+                2 => "WFWorkflowErrorDomain",
+                3 => "WFActionErrorDomain",
+                4 => "ShortcutsErrorDomain",
+                5 => "NSURLErrorDomain",
+                _ => "Error",
+            };
+            return match self.fields.get("code") {
+                Some(code) => format!("{action} · {phase} · {domain} {code}"),
+                None => format!("{action} · {phase}"),
             };
         }
         if stage == 31 {
@@ -573,6 +611,28 @@ mod tests {
             event: event.into(),
             fields: fields.iter().map(|&(k, v)| (k.into(), v)).collect(),
         }
+    }
+
+    #[test]
+    fn shortcut_failure_is_persisted_with_action_and_error() {
+        let row = signal(
+            1,
+            "Connect.failure",
+            &[
+                ("stage", 1001),
+                ("phase", 4),
+                ("value", 2),
+                ("result", 1),
+                ("code", -42),
+            ],
+        )
+        .row(false);
+        assert!(row.errors && row.visible && row.immediate);
+        assert_eq!(row.title, "Shortcut failed");
+        assert_eq!(
+            row.detail,
+            "Open Personal Hotspot Settings · Run · NSCocoaErrorDomain -42"
+        );
     }
 
     fn report() -> Signal {

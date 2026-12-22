@@ -34,7 +34,9 @@ pub struct Bytes {
     data: *mut u8,
     length: usize,
 }
-fn output(f: impl FnOnce(&mut Vec<u8>) -> Result<(), crux_core::bridge::BridgeError>) -> Bytes {
+pub(crate) fn output(
+    f: impl FnOnce(&mut Vec<u8>) -> Result<(), crux_core::bridge::BridgeError>,
+) -> Bytes {
     let mut bytes = vec![];
     if f(&mut bytes).is_err() {
         return Bytes {
@@ -229,6 +231,86 @@ extern "C" fn fm_closest(app: &Runtime, time: f64) -> Bytes {
         *out = bincode::serialize(&value).unwrap();
         Ok(())
     })
+}
+
+pub(crate) type RecordFrameCallback = extern "C" fn(*mut c_void, *const u8, usize);
+pub(crate) type RecordStateCallback = extern "C" fn(*mut c_void, *const u8, usize);
+
+#[unsafe(no_mangle)]
+pub(crate) extern "C" fn fm_record_new() -> *mut crate::record::worker::Handle {
+    Box::into_raw(Box::new(crate::record::worker::Handle::new()))
+}
+
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C" fn fm_record_command(
+    handle: &crate::record::worker::Handle,
+    data: *const u8,
+    len: usize,
+) -> bool {
+    bincode::deserialize(unsafe { std::slice::from_raw_parts(data, len) })
+        .is_ok_and(|cmd| handle.send.try_send(cmd).is_ok())
+}
+
+#[unsafe(no_mangle)]
+pub(crate) extern "C" fn fm_record_stop(handle: &crate::record::worker::Handle) {
+    handle.stopped.store(true, Ordering::Release);
+}
+
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C" fn fm_record_free(handle: *mut crate::record::worker::Handle) {
+    drop(unsafe { Box::from_raw(handle) })
+}
+
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub(crate) unsafe extern "C" fn fm_record_start(
+    handle: &crate::record::worker::Handle,
+    transport: u8,
+    has_wifi: bool,
+    wifi: u32,
+    destination: *const c_char,
+    camera: *const c_char,
+    address: *const c_char,
+    guid: *const [u8; 16],
+    context: *mut c_void,
+    on_frame: RecordFrameCallback,
+    on_state: RecordStateCallback,
+) {
+    let text = |s: *const c_char| unsafe { CStr::from_ptr(s) }.to_string_lossy().into_owned();
+    let transport = match transport {
+        1 => crate::record::RecordTransport::CameraRemoteAp,
+        _ => crate::record::RecordTransport::PersonalHotspot,
+    };
+    let opts = crate::record::worker::Options {
+        transport,
+        wifi: has_wifi.then(|| wifi.into()),
+        destination: if destination.is_null() {
+            String::new()
+        } else {
+            text(destination)
+        },
+        camera: (!camera.is_null()).then(|| text(camera)),
+        address: (!address.is_null()).then(|| text(address)),
+        guid: unsafe { *guid },
+    };
+    let ctx_addr = context as usize;
+    let frame_cb = move |bytes: &[u8]| {
+        on_frame(ctx_addr as *mut c_void, bytes.as_ptr(), bytes.len());
+    };
+    let state_cb = move |input: crate::record::RecordInput| {
+        if let Ok(encoded) = bincode::serialize(&input) {
+            on_state(ctx_addr as *mut c_void, encoded.as_ptr(), encoded.len());
+        }
+    };
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        crate::record::worker::run(opts, handle, &frame_cb, &state_cb);
+    }));
+    if outcome.is_err() {
+        state_cb(crate::record::RecordInput::Failed(
+            "Live view stopped unexpectedly".into(),
+        ));
+        state_cb(crate::record::RecordInput::Ended);
+    }
 }
 
 #[cfg(test)]

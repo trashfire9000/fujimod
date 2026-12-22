@@ -1,8 +1,21 @@
 //! Signed control records bracket an unframed TCP payload. Never feed that
 //! payload to the protobuf reader, the photo importer or the diagnostic log.
+//! A payload follows either an optional depth-1 hello, or (like idle Sync)
+//! no hello and any number of signed record probes on the same connection.
 use super::{Body, CHUNK, Connection, DEADLINE, Decision, Detail, Result, Session, Stage};
 use std::io::{self, Read, Write};
 use std::time::{Duration, Instant};
+
+pub(super) const MAX_BYTES: u32 = 67_108_864;
+
+/// Payload size failure, if any.
+pub(super) fn size_detail(size: u32) -> Option<Detail> {
+    match size {
+        1..=MAX_BYTES => None,
+        0 => Some(Detail::BadLength),
+        _ => Some(Detail::Oversized),
+    }
+}
 
 pub(super) fn validate(
     conn: Connection,
@@ -10,16 +23,20 @@ pub(super) fn validate(
     depth: Option<u32>,
     size: u32,
 ) -> Result<()> {
-    let detail = match (reports, depth, size) {
-        (1, Some(1), 1..=67_108_864) => return Ok(()),
-        (1, Some(1), 0) => Detail::BadLength,
-        (1, Some(1), _) => Detail::Oversized,
-        (1, _, _) => Detail::InvalidDepth,
+    let detail = match (reports, depth) {
+        (0, _) | (1, Some(1)) => match size_detail(size) {
+            None => return Ok(()),
+            Some(detail) => detail,
+        },
+        (1, _) => Detail::InvalidDepth,
         _ => Detail::WrongFrame,
     };
     conn.benchmark(detail, size, 0, Duration::ZERO);
     Err("Invalid benchmark length or hello".into())
 }
+
+/// Phone-side outcome sink: detail, offered bytes, received bytes, elapsed.
+pub(super) type Report<'a> = &'a mut dyn FnMut(Detail, u32, u32, Duration);
 
 pub(super) fn run(
     stream: &mut std::net::TcpStream,
@@ -31,42 +48,52 @@ pub(super) fn run(
     conn.run(Stage::ConfigureTransfer, || {
         Ok(stream.set_read_timeout(Some(DEADLINE))?)
     })?;
-    receive(stream, session, size, conn, stopped)
+    receive(
+        stream,
+        session,
+        2,
+        size,
+        &mut |d, e, r, t| conn.benchmark(d, e, r, t),
+        stopped,
+    )
 }
 
-fn receive(
+/// Answer the offer in record `want` with WANT, read exactly `size` raw
+/// bytes, then send BENCHMARK_DONE as record 4294967295.
+pub(super) fn receive(
     stream: &mut (impl Read + Write),
     session: &Session,
+    want: u32,
     size: u32,
-    conn: Connection,
+    report: Report,
     stopped: impl Fn() -> bool,
 ) -> Result<Duration> {
     let mut buffer = vec![0; CHUNK];
     let mut received = 0;
-    conn.benchmark(Detail::Started, size, 0, Duration::ZERO);
+    report(Detail::Started, size, 0, Duration::ZERO);
     if stopped() {
-        conn.benchmark(Detail::Stopped, size, 0, Duration::ZERO);
+        report(Detail::Stopped, size, 0, Duration::ZERO);
         return Err("Benchmark stopped".into());
     }
     session
-        .send(stream, 2, Some(Body::Decision(Decision::Want as i32)))
-        .inspect_err(|e| conn.benchmark(Detail::classify(e.as_ref()), size, 0, Duration::ZERO))?;
+        .send_control(stream, want, Some(Body::Decision(Decision::Want as i32)))
+        .inspect_err(|e| report(Detail::classify(e.as_ref()), size, 0, Duration::ZERO))?;
     let start = Instant::now();
     while received < size {
         if stopped() {
-            conn.benchmark(Detail::Stopped, size, received, start.elapsed());
+            report(Detail::Stopped, size, received, start.elapsed());
             return Err("Benchmark stopped".into());
         }
         let limit = buffer.len().min((size - received) as usize);
         match stream.read(&mut buffer[..limit]) {
             Ok(0) => {
-                conn.benchmark(Detail::Eof, size, received, start.elapsed());
+                report(Detail::Eof, size, received, start.elapsed());
                 return Err(io::Error::from(io::ErrorKind::UnexpectedEof).into());
             }
             Ok(n) => received += n as u32,
             Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
             Err(e) => {
-                conn.benchmark(Detail::classify(&e), size, received, start.elapsed());
+                report(Detail::classify(&e), size, received, start.elapsed());
                 return Err(e.into());
             }
         }
@@ -78,8 +105,8 @@ fn receive(
             u32::MAX,
             Some(Body::Decision(Decision::BenchmarkDone as i32)),
         )
-        .inspect_err(|e| conn.benchmark(Detail::classify(e.as_ref()), size, received, elapsed))?;
-    conn.benchmark(Detail::Success, size, received, elapsed);
+        .inspect_err(|e| report(Detail::classify(e.as_ref()), size, received, elapsed))?;
+    report(Detail::Success, size, received, elapsed);
     Ok(elapsed)
 }
 
@@ -97,7 +124,9 @@ mod tests {
             (67_108_864, 1, 1, false, Detail::Success),
             (0, 1, 1, false, Detail::BadLength),
             (67_108_865, 1, 1, false, Detail::Oversized),
-            (1, 0, 1, false, Detail::WrongFrame),
+            // Like idle Sync, a payload may follow no hello.
+            (1, 0, 1, false, Detail::Success),
+            (0, 0, 1, false, Detail::BadLength),
             (1, 2, 1, false, Detail::WrongFrame),
             (1, 1, 2, false, Detail::InvalidDepth),
             (1, 1, 1, true, Detail::BadTag),
@@ -171,11 +200,13 @@ mod tests {
                 fail_write_at,
                 timeout,
             };
+            let conn = Connection::accepted();
             let result = receive(
                 &mut peer,
                 &session,
+                2,
                 size as u32,
-                Connection::accepted(),
+                &mut |d, e, r, t| conn.benchmark(d, e, r, t),
                 || stop,
             );
             assert_eq!(result.is_ok(), expected == Detail::Success);

@@ -1,8 +1,15 @@
+import Combine
 import CompanionTypes
 import SwiftUI
 
 @main struct Companion: App {
   @StateObject private var session = Session()
+  init() {
+    #if os(iOS)
+      ContactAlerts.shared.install()
+    #endif
+  }
+
   var body: some Scene {
     WindowGroup {
       Root().environmentObject(session)
@@ -16,6 +23,7 @@ import SwiftUI
 }
 
 struct Root: View {
+  @State private var shortcuts = SettingsShortcuts()
   @StateObject private var network = CameraNetwork()
   @Environment(\.scenePhase) private var scenePhase
   @EnvironmentObject var session: Session
@@ -27,6 +35,19 @@ struct Root: View {
         }.tag(destination.tab)
       }
     }.reviewAccessory(session)
+      .environment(shortcuts)
+      #if os(iOS)
+        .onReceive(ContactAlerts.shared.$cameraRequested.receive(on: DispatchQueue.main)) { requested in
+          guard requested else { return }
+          session.send(.navigate(.camera))
+          ContactAlerts.shared.consumedCameraRequest()
+        }
+        .onReceive(ContactAlerts.shared.$recoveryRequested.receive(on: DispatchQueue.main)) { requested in
+          guard let requested else { return }
+          ContactAlerts.shared.consumedRecoveryRequest()
+          Task { await ContactAlerts.shared.recover(requested, shortcuts: shortcuts) }
+        }
+      #endif
       .cameraRegistration(session)
       .modifier(ImportConfirmation())
       .onChange(of: scenePhase, initial: true) {
@@ -47,14 +68,40 @@ struct Root: View {
       .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
         TransferStatus.shared.foreground()
       }
+      .alert(shortcuts.prompt?.title ?? "", isPresented: Binding(
+        get: { shortcuts.prompt != nil },
+        set: { if !$0 { shortcuts.prompt = nil } }
+      ), presenting: shortcuts.prompt) { prompt in
+        if prompt.kind == .unavailable {
+          Button("OK", role: .cancel) {}
+        } else {
+          Button("Add Shortcut") { Task { await shortcuts.add(prompt.pane) } }
+          Button(prompt.kind == .failed ? "Try Again" : "Run Shortcut") {
+            Task { await shortcuts.run(prompt.pane) }
+          }
+          Button("Cancel", role: .cancel) {}
+        }
+      } message: { prompt in
+        switch prompt.kind {
+        case .setup: Text("Add Fujimod iPhone once for Wi-Fi, hotspot and recovery. Then return to Fujimod and run it.")
+        case .failed: Text(verbatim: prompt.message)
+        case .unavailable: Text(verbatim: prompt.message + "\nOpen Settings → \(prompt.pane.settingsPane) manually.")
+        }
+      }
       .onOpenURL { url in
         switch url {
         case DeliveryActivity.cameraURL:
+          #if os(iOS)
+            ContactAlerts.shared.shortcutReturned()
+          #endif
           session.send(.navigate(.camera))
         case DeliveryActivity.hotspotURL:
-          NetworkSettings.hotspot.open()
+          Task { await shortcuts.request(.hotspot) }
         default:
-          break
+          let failure = shortcuts.handleError(url)
+          #if os(iOS)
+            if let failure { ContactAlerts.shared.shortcutFailed(failure) }
+          #endif
         }
       }
   }
@@ -70,13 +117,7 @@ struct Root: View {
         }
       }
     case .record:
-      NavigationStack {
-        ContentUnavailableView(
-          "Live View", systemImage: "camera.viewfinder",
-          description: Text("Remote shooting isn’t available for this connection.")
-        )
-        .navigationTitle(destination.title)
-      }
+      RecordProposalSwitcher(frameBuffer: session.liveFrame)
     case .review:
       NavigationStack {
         if let camera = session.view.preview {
@@ -148,13 +189,18 @@ struct ConnectionHeader: View {
 
 private struct CameraHome: View {
   @ObservedObject private var log = ConnectionLog.shared
+  @ObservedObject private var alerts = ContactAlerts.shared
+  @State private var contactDate = Date.now
   #if DEBUG && targetEnvironment(simulator)
   @State private var reviewHistory = UserDefaults.standard.bool(forKey: "ShowHistory")
   #endif
   @ObservedObject var network: CameraNetwork
+  @State private var hotspotSetup = false
+  @State private var pairingNewCamera = false
   @State private var pickingBody = false
   @State private var editingName = false
   @State private var nickname = ""
+  @AppStorage("DiagnosticsIssue") private var diagnosticsIssue = ""
   @AppStorage("RemoteDiagnostics") private var remote = Diagnostics.configured
   @AppStorage("PCImportAutomatically") private var automaticImport = false
   @AppStorage("TraceDelivery") private var tracing = false
@@ -163,9 +209,33 @@ private struct CameraHome: View {
   var body: some View {
     let v = session.view.connection
     List { controls(v) }
+      .task(id: alerts.expectations) {
+        contactDate = .now
+        let dates = Set(alerts.expectations.values.map(\.alertDate))
+        for deadline in dates.sorted() {
+          let delay = deadline.timeIntervalSinceNow
+          if delay > 0 {
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+          }
+          guard !Task.isCancelled else { return }
+          contactDate = .now
+        }
+      }
+      .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+        contactDate = .now
+      }
       .listSectionSpacing(16)
       .sheet(isPresented: $pickingBody, onDismiss: { session.connect(.searchBodies(nil)) }) {
         CameraBodyPicker()
+      }
+      .navigationDestination(isPresented: $hotspotSetup) { HotspotSetup() }
+      .onChange(of: v.pairing) { _, pairing in
+        if pairing {
+          pairingNewCamera = !v.paired
+        } else {
+          if pairingNewCamera && v.paired { hotspotSetup = true }
+          pairingNewCamera = false
+        }
       }
       .scrollDismissesKeyboard(.immediately)
       .toolbar {
@@ -240,6 +310,12 @@ private struct CameraHome: View {
       .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.vertical, 4)
       .listRowBackground(Color.clear)
     }
+    ForEach(alerts.expectations.keys.sorted(), id: \.self) { id in
+      if let item = alerts.expectations[id],
+         let overdue = alerts.prompt(endpoint: item.endpoint, at: contactDate) {
+        Section { MissedContactPrompt(expectation: overdue) }
+      }
+    }
     if let offer = v.pendingOffer {
       Section {
         Button { session.send(.navigate(.review)) } label: {
@@ -250,39 +326,49 @@ private struct CameraHome: View {
         }
       }
     }
-    GeolocationSection(geo: v.geo, send: session.connect)
-    WiFiSection(network: network)
-    Section {
-      if let pair = v.setup.first(where: { $0.event == .pair }) {
+    if !v.paired, let pair = v.setup.first(where: { $0.event == .pair }) {
+      Section {
         Button { session.connect(pair.event) } label: {
-          Label(pair.title, systemImage: "qrcode")
+          Label("Set Up Fujimod Sync", systemImage: "camera.badge.ellipsis")
         }.disabled(!pair.enabled)
       }
-      if let failure {
-        VStack(alignment: .leading, spacing: 6) {
-          Text(failure.message).font(.headline)
-          Text("Pair again with a QR code to resume transfers.").foregroundStyle(.secondary)
-          if let report = log.row(log.screen.reportIndex),
-             let count = report.fields["depth"], (1...64).contains(count) {
-            Label(count == 1 ? "1 photo queued" : "\(count) photos queued", systemImage: "photo.stack")
-              .font(.subheadline.weight(.medium)).padding(.top, 3)
-          }
-        }.fixedSize(horizontal: false, vertical: true).padding(.vertical, 4)
-        DisclosureGroup("How to Pair Again") {
-          Text("1. Choose Forget Pairing from the Fujimod Sync menu, then tap Show Pairing QR Code.")
-          Text("2. On the camera, open Companion App Setup → Scan QR Code. Scan the code and choose Pair.")
-          Text("3. Tap Save Pairing on this iPhone.")
-          Text("Pairing again clears the transfer queue. The photos stay on the SD card.")
-            .foregroundStyle(.secondary)
-        }.font(.subheadline)
+    }
+    GeolocationSection(geo: v.geo, send: session.connect)
+    WiFiSection(network: network)
+    if v.paired {
+      Section {
+        Button { hotspotSetup = true } label: {
+          Label("Hotspot Setup", systemImage: "personalhotspot")
+        }
+        if let pair = v.setup.first(where: { $0.event == .pair }) {
+          Button { session.connect(pair.event) } label: {
+            Label(pair.title, systemImage: "qrcode")
+          }.disabled(!pair.enabled)
+        }
+        if let failure {
+          VStack(alignment: .leading, spacing: 6) {
+            Text(failure.message).font(.headline)
+            Text("Pair again with a QR code to resume transfers.").foregroundStyle(.secondary)
+            if let report = log.row(log.screen.reportIndex),
+               let count = report.fields["depth"], (1...64).contains(count) {
+              Label(count == 1 ? "1 photo queued" : "\(count) photos queued", systemImage: "photo.stack")
+                .font(.subheadline.weight(.medium)).padding(.top, 3)
+            }
+          }.fixedSize(horizontal: false, vertical: true).padding(.vertical, 4)
+          DisclosureGroup("How to Pair Again") {
+            Text("1. Choose Forget Pairing from the Fujimod Sync menu, then tap Show Pairing QR Code.")
+            Text("2. On the camera, open Companion App Setup → Scan QR Code. Scan the code and choose Pair.")
+            Text("3. Tap Save Pairing on this iPhone.")
+            Text("Pairing again clears the transfer queue. The photos stay on the SD card.")
+              .foregroundStyle(.secondary)
+          }.font(.subheadline)
+        }
+        TransferDetails(camera: sync)
+      } header: {
+        ConnectionHeader(title: "Fujimod Sync", kind: .sync, name: sync?.name) {
+          if let sync { session.connect(.forget(sync.id)) }
+        }
       }
-      TransferDetails(camera: sync)
-    } header: {
-      ConnectionHeader(title: "Fujimod Sync", kind: .sync, name: sync?.name) {
-        if let sync { session.connect(.forget(sync.id)) }
-      }
-    } footer: {
-      Text("Continuously sync photos as you shoot. Works with Personal Hotspot. Requires custom firmware.")
     }
     Section {
       Toggle("Automatically Import New Photos", isOn: $automaticImport)
@@ -309,6 +395,9 @@ private struct CameraHome: View {
           Diagnostics.shared.configure(on)
           if on { session.reportScreen() }
         }
+      if remote && !diagnosticsIssue.isEmpty {
+        Text("Diagnostics upload failed · \(diagnosticsIssue)").foregroundStyle(.orange)
+      }
       Toggle("Save Raw Trace", isOn: $tracing)
         .disabled(!v.canSetup)
         .onChange(of: tracing) { _, enabled in
@@ -348,6 +437,7 @@ private struct PairCamera: View {
   @EnvironmentObject var session: Session
   @ObservedObject var entry: PairingEntry
   @State private var confirmSpace = false
+  @State private var started = false
 
   private var spaceWarning: String? {
     let leading = entry.password.hasPrefix(" ")
@@ -358,8 +448,19 @@ private struct PairCamera: View {
     return nil
   }
   var body: some View {
+    if !started && !session.view.connection.paired {
+      SyncIntroduction { started = true }
+    } else {
+      pairingForm
+    }
+  }
+
+  private var pairingForm: some View {
     Form {
       if let image = entry.image {
+        if !session.view.connection.paired {
+          Text("On the camera, choose Companion App Setup → Scan QR Code. Scan this code, choose Pair, then save the pairing here.")
+        }
         Image(decorative: image, scale: 1).interpolation(.none).resizable().scaledToFit()
         if session.view.connection.paired {
           Button("Edit Hotspot") {
@@ -369,6 +470,9 @@ private struct PairCamera: View {
         }
         Button(session.view.connection.paired ? "Done" : "Save Pairing") { session.connect(.savePairing) }
       } else {
+        if !session.view.connection.paired {
+          Text("Use your iPhone’s name from Settings → General → About and the Wi-Fi password from Settings → Personal Hotspot.")
+        }
         TextField("Hotspot name", text: $entry.name)
           .textInputAutocapitalization(.never).autocorrectionDisabled()
         TextField("Password", text: $entry.password)

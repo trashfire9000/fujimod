@@ -10,16 +10,51 @@ import XCTest
 
   func testOpenWiFiSettings() {
     let app = XCUIApplication()
-    app.launchArguments = ["-receive", "NO", "-RemoteDiagnostics", "NO", "-camera", "X70"]
+    app.launchArguments = ["-receive", "NO", "-RemoteDiagnostics", "NO", "-camera", "X70", "-Fujimod iPhone.run", "NO"]
     app.launch()
     let wifi = app.buttons["Open Wi-Fi Settings"]
     XCTAssertTrue(wifi.waitForExistence(timeout: 10))
     if !wifi.isHittable { app.swipeUp() }
     wifi.tap()
-    let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
-    XCTAssertTrue(settings.wait(for: .runningForeground, timeout: 10))
-    XCTAssertTrue(settings.navigationBars.firstMatch.waitForExistence(timeout: 10))
+    let setup = app.alerts["Fujimod iPhone"]
+    XCTAssertTrue(setup.waitForExistence(timeout: 10))
+    XCTAssertTrue(setup.buttons["Run Shortcut"].exists)
     capture("WiFiSettings")
+    setup.buttons["Add Shortcut"].tap()
+    let shortcuts = XCUIApplication(bundleIdentifier: "com.apple.shortcuts")
+    XCTAssertTrue(shortcuts.wait(for: .runningForeground, timeout: 30))
+    XCTAssertTrue(shortcuts.staticTexts["Fujimod iPhone"].firstMatch.waitForExistence(timeout: 20))
+    XCTAssertTrue(shortcuts.buttons["Add Shortcut"].waitForExistence(timeout: 10))
+    capture("WiFiImport")
+  }
+
+  func testMissingWiFiShortcut() {
+    let app = XCUIApplication()
+    let id = UUID().uuidString
+    let name = "Fujimod iPhone"
+    app.launchArguments = ["-receive", "NO", "-camera", "X70", "-" + name + ".run", id, "-" + name + ".command", "wifi"]
+    app.open(URL(string: "fujimod://shortcut-error/\(id)?errorMessage=Shortcut%20not%20found.&errorDomain=NSCocoaErrorDomain&errorCode=4")!)
+    let recovery = app.alerts[name]
+    XCTAssertTrue(recovery.waitForExistence(timeout: 10))
+    XCTAssertTrue(recovery.buttons["Try Again"].exists)
+    XCTAssertTrue(recovery.buttons["Add Shortcut"].exists)
+    let message = recovery.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Shortcut not found.", "NSCocoaErrorDomain · 4"))
+    XCTAssertTrue(message.firstMatch.exists)
+    capture("WiFiRecovery")
+    recovery.buttons["Cancel"].tap()
+  }
+
+  func testUploadFailure() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-receive", "NO", "-camera", "X70", "-RemoteDiagnostics", "YES",
+                           "-DiagnosticsIssue", "idle.Probe · HTTP 400 · Invalid event"]
+    app.launch()
+    let diagnostics = app.switches["Remote Diagnostics"].firstMatch
+    for _ in 0..<5 where !diagnostics.isHittable { app.swipeUp() }
+    XCTAssertTrue(diagnostics.isHittable)
+    let issue = app.staticTexts["Diagnostics upload failed · idle.Probe · HTTP 400 · Invalid event"]
+    capture("DiagnosticsFailure")
+    XCTAssertTrue(issue.isHittable)
   }
 
   func testGeolocation() {

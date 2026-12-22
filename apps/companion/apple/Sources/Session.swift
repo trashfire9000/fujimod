@@ -10,6 +10,8 @@ import SwiftUI
   private let location = LocationAdapter()
   private let runtime = TransferRuntime()
   private var worker: Worker?
+  private var recordWorker: RecordWorker?
+  let liveFrame = LiveFrameBuffer()
   private func updateDestination(hotspot: String) {
     let fallback = "iPhone-" + String(guid.uuidString.prefix(6))
     connect(.destinationDefaults(fallback: fallback, hotspot: hotspot))
@@ -100,7 +102,10 @@ import SwiftUI
     started = true
     Diagnostics.shared.start()
     #if DEBUG
-      if studio { return }
+      if studio {
+        showRequestedTab()
+        return
+      }
     #endif
     do {
       let local = defaults.string(forKey: "guid").flatMap(UUID.init(uuidString:))
@@ -161,15 +166,19 @@ import SwiftUI
       connect(.failure(error.localizedDescription))
     }
     #if DEBUG
-      if defaults.object(forKey: "ShowTab") != nil,
-        view.destinations.indices.contains(defaults.integer(forKey: "ShowTab"))
-      {
-        send(.navigate(view.destinations[defaults.integer(forKey: "ShowTab")].tab))
-      }
+      showRequestedTab()
       if defaults.bool(forKey: "ShowPairing") { connect(.pair) }
       if defaults.bool(forKey: "Geotag") { connect(.geotag(.record)) }
     #endif
   }
+  #if DEBUG
+    private func showRequestedTab() {
+      let index = defaults.integer(forKey: "ShowTab")
+      if defaults.object(forKey: "ShowTab") != nil, view.destinations.indices.contains(index) {
+        send(.navigate(view.destinations[index].tab))
+      }
+    }
+  #endif
   func recipe(_ input: LibraryEvent) { send(.library(input)) }
   func renameCamera(_ id: String, to name: String) {
     let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -180,6 +189,7 @@ import SwiftUI
   }
 
   func connect(_ input: Connect) { send(.connection(input)) }
+  func record(_ input: RecordInput) { send(.record(input)) }
   func importRecipe(_ url: URL) { Task { recipe(await files.read(url)) } }
   func send(_ event: CompanionTypes.Event) {
     switch event {
@@ -258,6 +268,7 @@ import SwiftUI
           }
         }
       case .device(let device): execute(device)
+      case .record(let effect): executeRecord(effect)
       case .write(let target):
         #if DEBUG
           precondition(studio)
@@ -291,6 +302,53 @@ import SwiftUI
     do { try PairingAnchor().save(.init(guid: guid, receive: enabled)) }
     catch { Diagnostics.shared.record("pairingError", ["code": (error as NSError).code]) }
   }
+  private func executeRecord(_ effect: RecordEffect) {
+    switch effect {
+    case .start(let transport, let wifi, let destination, let camera, let address):
+      requestLocalNetworkAccess()
+      liveFrame.clear()
+      let worker = RecordWorker(frameBuffer: liveFrame) { [weak self] input in
+        DispatchQueue.main.async {
+          guard let self else { return }
+          if case .ended = input {
+            self.recordWorker = nil
+          }
+          self.record(input)
+        }
+      }
+      recordWorker = worker
+      let guid = self.guid
+      #if DEBUG
+      let effectiveAddress: String? = {
+        let args = ProcessInfo.processInfo.arguments
+        if let idx = args.firstIndex(of: "-RecordBridge"), args.indices.contains(idx + 1) {
+          return args[idx + 1]
+        }
+        return address
+      }()
+      #else
+      let effectiveAddress = address
+      #endif
+      DispatchQueue.global(qos: .userInitiated).async {
+        worker.run(
+          transport: transport,
+          wifi: wifi,
+          destination: destination,
+          camera: camera,
+          address: effectiveAddress,
+          guid: guid
+        )
+      }
+    case .stop:
+      recordWorker?.stop()
+    case .command(let command):
+      guard let recordWorker, recordWorker.command(command) else {
+        record(.failed("Camera is busy."))
+        return
+      }
+    }
+  }
+
   private func execute(_ device: Device) {
     switch device {
     case .receive(let request):

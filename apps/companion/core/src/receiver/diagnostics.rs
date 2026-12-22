@@ -153,6 +153,13 @@ impl<'a> Connection<'a> {
     pub fn error(self, stage: Stage, error: &(dyn std::error::Error + 'static), value: u32) {
         self.emit(stage, Detail::classify(error), value);
     }
+    /// Authenticated metadata that failed validation, with its message.
+    pub fn rejected(self, stage: Stage, message: &str) {
+        self.emit(stage, Detail::InvalidMetadata, 0);
+        if let Some(core) = self.1 {
+            core.monitor().failure(stage.label(), message);
+        }
+    }
     pub fn emit(self, stage: Stage, detail: Detail, value: u32) {
         if self.1.is_some() {
             self.record(
@@ -196,39 +203,17 @@ impl<'a> Connection<'a> {
         received: u32,
         elapsed: std::time::Duration,
     ) {
-        let us = i64::try_from(elapsed.as_micros()).unwrap_or(i64::MAX);
-        self.record(
-            "receiver.Benchmark",
-            &[
-                ("stage", Stage::Benchmark as i64),
-                ("detail", detail as i64),
-                ("value", expected.into()),
-                ("bytes", received.into()),
-                ("elapsedUs", us),
-                ("speed", i64::from(received) * 1000 / us.max(1)),
-            ],
-        );
         #[cfg(test)]
         EVENTS.with_borrow_mut(|log| log.push((self.0, Stage::Benchmark, detail, received)));
         if let Some(core) = self.1 {
-            let mut monitor = core.monitor();
-            match detail {
-                Detail::Started => {
-                    monitor.history(Stage::Benchmark.label(), format!("{expected} bytes"))
-                }
-                Detail::Success => {
-                    monitor.contacted();
-                    let speed = f64::from(received) / elapsed.as_secs_f64().max(0.000001) / 1000.;
-                    monitor.history(
-                        "Benchmark complete",
-                        format!(
-                            "{received} bytes in {} ms · {speed:.0} KB/s",
-                            elapsed.as_millis()
-                        ),
-                    );
-                }
-                _ => monitor.failure(Stage::Benchmark.label(), detail.label()),
-            }
+            record_benchmark(
+                &mut core.monitor(),
+                self.0,
+                detail,
+                expected,
+                received,
+                elapsed,
+            );
         }
     }
 
@@ -324,5 +309,49 @@ impl Detail {
             Self::Encode => "Could not encode message",
             Self::InvalidPairing => "Invalid pairing",
         }
+    }
+}
+
+/// One benchmark payload outcome, timed on the phone's clock. Shared by
+/// payload-only connections and payloads that follow record probes.
+pub(super) fn record_benchmark(
+    monitor: &mut crate::delivery::Monitor,
+    connection: u32,
+    detail: Detail,
+    expected: u32,
+    received: u32,
+    elapsed: std::time::Duration,
+) {
+    let us = i64::try_from(elapsed.as_micros()).unwrap_or(i64::MAX);
+    monitor.record(
+        "receiver.Benchmark",
+        std::collections::BTreeMap::from([
+            ("connection".into(), i64::from(connection)),
+            ("stage".into(), Stage::Benchmark as i64),
+            ("detail".into(), detail as i64),
+            ("value".into(), expected.into()),
+            ("bytes".into(), received.into()),
+            ("elapsedUs".into(), us),
+            ("speed".into(), i64::from(received) * 1000 / us.max(1)),
+            ("observedMs".into(), crate::delivery::timestamp() as i64),
+        ]),
+    );
+    match detail {
+        Detail::Started => monitor.history(
+            Stage::Benchmark.label(),
+            format!("#{connection} · {expected} bytes"),
+        ),
+        Detail::Success => {
+            monitor.contacted();
+            let speed = f64::from(received) / elapsed.as_secs_f64().max(0.000001) / 1000.;
+            monitor.history(
+                "Benchmark complete",
+                format!(
+                    "#{connection} · {received} bytes in {} ms · {speed:.0} KB/s",
+                    elapsed.as_millis()
+                ),
+            );
+        }
+        _ => monitor.failure(Stage::Benchmark.label(), detail.label()),
     }
 }
